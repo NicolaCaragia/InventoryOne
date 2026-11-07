@@ -23,6 +23,8 @@ class Settings:
         # in produzione le tabelle le crea Alembic (migrazioni); questa opzione serve solo a sviluppo e test
         self.auto_create_tables = _bool("AUTO_CREATE_TABLES")
         self.enable_docs = _bool("ENABLE_DOCS") or _bool("DEV_MODE")  # documentazione interattiva delle API su /api/docs
+        # cartella con l'interfaccia compilata (frontend/: npm run build)
+        self.web_dir = os.getenv("WEB_DIR", "")
         self.public_url = os.getenv("PUBLIC_URL", "").rstrip("/")
         if len(self.secret_key) < 32:
             if self.dev_mode:

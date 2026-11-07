@@ -14,7 +14,7 @@ from .routers import assets, auth, data, users
 from .security import hash_password
 from .seed import ensure_catalog, seed_demo
 
-STATIC = Path(__file__).parent / "static"
+WEB = Path(settings.web_dir) if settings.web_dir else Path(__file__).parent / "web"
 
 
 def bootstrap() -> None:
@@ -41,7 +41,10 @@ app.include_router(users.router)
 app.include_router(data.router)
 app.include_router(assets.router)
 
-CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; "
+       "manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+# la pagina delle etichette è HTML generato dal server con stile e pulsante «Stampa» incorporati
+CSP_LABELS = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'"
 
 
 @app.middleware("http")
@@ -50,7 +53,7 @@ async def headers(request: Request, call_next):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
-    resp.headers.setdefault("Content-Security-Policy", CSP)
+    resp.headers.setdefault("Content-Security-Policy", CSP_LABELS if request.url.path == "/api/assets/labels" else CSP)
     if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/docs"):
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp
@@ -66,15 +69,33 @@ def healthz():
         return JSONResponse({"ok": False}, status_code=503)
 
 
-@app.get("/login", include_in_schema=False)
-def login_page():
-    return FileResponse(STATIC / "login.html", headers={"Cache-Control": "no-store"})
+NO_CACHE = {"Cache-Control": "no-cache"}
+SHELL_FILES = {"index.html", "sw.js", "registerSW.js", "manifest.webmanifest"}
 
 
-@app.get("/", include_in_schema=False)
-@app.get("/asset/{tag}", include_in_schema=False)
-def spa(tag: str = ""):
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+class ImmutableStatic(StaticFiles):
+    """I file in /assets hanno il codice nel nome: si possono tenere in cache a lungo."""
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.status_code == 200:
+            r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return r
 
 
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+if (WEB / "assets").is_dir():
+    app.mount("/assets", ImmutableStatic(directory=WEB / "assets"), name="assets")
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def web(path: str):
+    """Serve l'interfaccia (PWA): file veri se esistono, altrimenti index.html (le pagine sono gestite dal browser)."""
+    if path.startswith("api/") or path == "api":
+        return JSONResponse({"detail": "Non trovato"}, status_code=404)
+    index = WEB / "index.html"
+    if not index.is_file():
+        return JSONResponse({"detail": "Interfaccia non compilata: in frontend/ esegui «npm run build»."}, status_code=503)
+    if path:
+        f = (WEB / path).resolve()
+        if f.is_file() and f.is_relative_to(WEB.resolve()):
+            return FileResponse(f, headers=NO_CACHE if f.name in SHELL_FILES or f.name.startswith("workbox-") else {"Cache-Control": "public, max-age=86400"})
+    return FileResponse(index, headers=NO_CACHE)

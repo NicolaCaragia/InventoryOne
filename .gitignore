@@ -16,3 +16,6 @@ venv/
 .vscode/
 .DS_Store
 node_modules/
+
+# interfaccia compilata (si crea con npm run build / nel Dockerfile)
+backend/app/web/
