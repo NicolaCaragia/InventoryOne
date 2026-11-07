@@ -8,6 +8,30 @@ Servizio web per gestire **clienti, installazioni dei vendor, host (con iLO), at
 - **Accesso:** HTTPS (Caddy) · utenti locali con ruoli · predisposto per Office 365 / Active Directory
 - **Installazione:** Docker Compose in una VM Linux su Proxmox
 
+## Anteprima
+
+Le immagini mostrano i dati di esempio (clienti e nomi inventati) che si caricano con l'opzione `--demo`.
+
+**Panoramica**: grafici per vendor e versione, con il widget degli host installati.
+![Panoramica](docs/screenshots/02-panoramica.png)
+
+**Panoramica dettagliata**: filtri per tecnico, cliente, vendor, versione e tipo; i numeri in alto e l'elenco si aggiornano subito, e si esporta in Excel.
+![Panoramica dettagliata](docs/screenshots/07-panoramica-dettagliata.png)
+
+**Dettaglio cliente**: versioni per vendor, elenco delle installazioni, host con iLO e ultime attività.
+![Dettaglio cliente](docs/screenshots/03-cliente.png)
+
+**Asset**: elenco con stato, cliente e scadenza della garanzia, con ricerca e filtri.
+![Asset](docs/screenshots/04-asset.png)
+
+**Scheda asset con QR e storico**, e le **etichette** pronte da stampare.
+![Scheda asset](docs/screenshots/05-scheda-asset-qr.png)
+![Etichette QR](docs/screenshots/06-etichette.png)
+
+**Accesso**
+<br>
+<img src="docs/screenshots/01-login.png" alt="Accesso" width="360">
+
 ## Cosa c'è dentro
 
 | Sezione | Cosa fa |
