@@ -1,0 +1,13 @@
+# Reverse proxy con HTTPS. SITE_ADDRESS è il nome o l'IP con cui si apre il sito (file .env).
+# "tls internal": certificato emesso dalla CA interna di Caddy (va bene in LAN; il browser mostra un avviso
+# finché non si installa il certificato radice, vedi README). Con un dominio pubblico togli la riga "tls internal"
+# e Caddy ottiene da solo un certificato Let's Encrypt.
+{$SITE_ADDRESS:localhost} {
+	tls internal
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:8000
+}
