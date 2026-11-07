@@ -63,14 +63,15 @@ Le immagini mostrano i dati di esempio (clienti e nomi inventati) che si carican
    ```bash
    cd inventario-service
    ```
-4. **Esegui l'installazione** come root (se i file non risultano eseguibili: `chmod +x scripts/*.sh`). Installa Docker se manca, crea il file `.env` con password casuali, avvia i servizi e pianifica il backup giornaliero:
+4. **Lancia l'installazione guidata** come root:
    ```bash
-   sudo ./scripts/install-vm.sh --host inventario.lan --admin-email tu@azienda.it
+   sudo ./scripts/setup.sh
    ```
-   Aggiungi `--demo` per caricare 30 clienti di esempio (solo per provare).
-5. Lo script stampa **email e password del primo amministratore**. Apri `https://inventario.lan`, accedi e cambia la password (barra in alto → «Cambia password»).
+   (se i file non risultano eseguibili: `chmod +x scripts/*.sh`). Lo script ti fa poche domande: indirizzo del sito, tipo di certificato HTTPS (rete interna o Let's Encrypt), email e password del primo amministratore (o la genera lui), se caricare i clienti di esempio, orario del backup. Mostra un riepilogo e chiede conferma; poi installa Docker se manca, crea il file `.env` con password casuali, apre le porte se c'è `ufw`, avvia i servizi e attende che rispondano. Si può rilanciare: se trova già una configurazione ti chiede se tenerla o rifarla (il database e le sue password restano).
+   *Senza domande* (per automatizzare): `sudo ./scripts/install-vm.sh --host inventario.lan --admin-email tu@azienda.it [--demo]`.
+5. Apri l'indirizzo che lo script mostra alla fine, accedi e cambia la password (barra in alto → «Cambia password»).
 
-**Certificato HTTPS.** Di base Caddy usa una propria CA interna: il browser mostra un avviso finché non installi il certificato radice sui PC (si trova con `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .`). Se hai un dominio pubblico o una CA aziendale, modifica `deploy/Caddyfile` (le istruzioni sono nel file).
+**Certificato HTTPS.** Di base Caddy usa una propria CA interna: il browser mostra un avviso finché non installi il certificato radice sui PC (si trova con `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .`). Con un dominio pubblico scegli «Let's Encrypt» nell'installazione guidata (o metti la tua email in `CADDY_TLS` nel `.env`).
 **Solo HTTP in LAN** (sconsigliato): metti `COOKIE_SECURE=0` nel `.env` e usa un proxy senza TLS; le password viaggerebbero in chiaro.
 
 ### Manutenzione
@@ -129,6 +130,6 @@ backend/app/        applicazione (models, routers, security, seed, static/ = int
 backend/alembic/    migrazioni del database
 backend/tests/      test automatici
 deploy/             entrypoint del container e Caddyfile
-scripts/            installazione, backup, ripristino, gestione amministratori
+scripts/            setup guidato, installazione automatica, backup, ripristino, gestione amministratori
 docker-compose.yml  db + app + caddy
 ```
