@@ -1,8 +1,9 @@
 # InventoryOne — inventario clienti e asset
 
 Servizio web per gestire **clienti, installazioni dei vendor, host (con iLO), attività** e il **ciclo di vita degli asset fisici** con etichette QR, sul modello di Snipe-IT.
-È la stessa dashboard costruita in precedenza, ma con server, database PostgreSQL e utenti veri.
+Si usa dal PC e dal telefono: l'interfaccia è un'**app web installabile (PWA)**, pensata prima di tutto per lo schermo di un iPhone.
 
+- **Interfaccia:** React 19 · Vite · Tailwind CSS · TanStack Query · PWA (installabile, a tutto schermo)
 - **Backend:** Python 3.12 · FastAPI · SQLAlchemy · Alembic (migrazioni)
 - **Database:** PostgreSQL 16
 - **Accesso:** HTTPS (Caddy) · utenti locali con ruoli · predisposto per Office 365 / Active Directory
@@ -12,21 +13,24 @@ Servizio web per gestire **clienti, installazioni dei vendor, host (con iLO), at
 
 Le immagini mostrano i dati di esempio (clienti e nomi inventati) che si caricano con l'opzione `--demo`.
 
+**Sul telefono** (iPhone): barra in basso, schede a misura di dito, scheda dell'asset che si apre scansionando il QR.
+![Telefono](docs/screenshots/08-telefono.png)
+
 **Panoramica**: grafici per vendor e versione, con il widget degli host installati.
 ![Panoramica](docs/screenshots/02-panoramica.png)
 
 **Panoramica dettagliata**: filtri per tecnico, cliente, vendor, versione e tipo; i numeri in alto e l'elenco si aggiornano subito, e si esporta in Excel.
-![Panoramica dettagliata](docs/screenshots/07-panoramica-dettagliata.png)
+![Panoramica dettagliata](docs/screenshots/03-panoramica-dettagliata.png)
 
 **Dettaglio cliente**: versioni per vendor, elenco delle installazioni, host con iLO e ultime attività.
-![Dettaglio cliente](docs/screenshots/03-cliente.png)
+![Dettaglio cliente](docs/screenshots/04-cliente.png)
 
 **Asset**: elenco con stato, cliente e scadenza della garanzia, con ricerca e filtri.
-![Asset](docs/screenshots/04-asset.png)
+![Asset](docs/screenshots/05-asset.png)
 
-**Scheda asset con QR e storico**, e le **etichette** pronte da stampare.
-![Scheda asset](docs/screenshots/05-scheda-asset-qr.png)
-![Etichette QR](docs/screenshots/06-etichette.png)
+**Scheda asset** con QR, cambio stato e storico; a destra l'**etichetta** pronta da stampare.
+![Scheda asset](docs/screenshots/06-scheda-asset.png)
+![Etichetta QR](docs/screenshots/07-etichetta.png)
 
 **Accesso**
 <br>
@@ -86,6 +90,28 @@ Le immagini mostrano i dati di esempio (clienti e nomi inventati) che si carican
 
 Consigli: copia ogni tanto la cartella `backups/` fuori dalla VM e pianifica anche un backup della VM da Proxmox (*Datacenter → Backup*).
 
+## Usarla sul telefono (app per iPhone e Android)
+
+Non serve l'App Store: si aggiunge il sito alla schermata Home e si apre come un'app, a tutto schermo, con la sua icona.
+
+**Condizione indispensabile: HTTPS con un certificato di cui il telefono si fida.** Senza, iOS non attiva l'app installabile.
+- *Dominio pubblico:* scegli «Let's Encrypt» nell'installazione guidata. Il telefono si fida da solo, non c'è altro da fare.
+- *Rete interna (certificato di Caddy):* va installato e reso attendibile sul telefono, una volta sola:
+  1. Sulla VM: `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` e porta il file `root.crt` sull'iPhone (AirDrop, email o app File).
+  2. Aprilo: compare «Profilo scaricato». Vai in **Impostazioni → Generali → VPN e gestione dispositivo**, tocca il profilo e **Installa**.
+  3. **Impostazioni → Generali → Info → Impostazioni certificati attendibili**: attiva l'interruttore del certificato radice di Caddy.
+  4. Il nome del sito (es. `inventario.lan`) deve essere raggiungibile dal telefono: DNS del router o, fuori sede, VPN aziendale.
+
+**Aggiungerla alla Home**
+- *iPhone / iPad:* apri il sito in **Safari** → tasto **Condividi** → **Aggiungi alla schermata Home**. (Se la apri da Safari, l'app te lo ricorda con un avviso che puoi chiudere.)
+- *Android:* in Chrome → menu ⋮ → **Installa app**.
+
+**Cosa c'è da sapere**
+- Il QR delle etichette apre la scheda dell'asset: inquadrandolo con la fotocamera dell'iPhone si apre in Safari (iOS non apre le app aggiunte alla Home dai link); se non sei collegato ti chiede l'accesso e poi ti porta alla scheda.
+- Sul telefono restano in memoria solo l'app (pagine, stili, icone): **i dati dei clienti non vengono mai salvati sul telefono**. Senza rete l'app si apre e avvisa che il server non è raggiungibile.
+- Il collegamento resta valido 12 ore; per tenerlo più a lungo metti `SESSION_HOURS=168` nel file `.env` (una settimana) e riavvia con `docker compose up -d`.
+- Gli aggiornamenti dell'app arrivano da soli: alla riapertura il telefono scarica la nuova versione.
+
 ## Dati e importazione
 
 Il servizio parte **vuoto**. Prima di inserire clienti aggiungi i tecnici (*Utenti e registro → Tecnici*): sono le persone a cui assegni i clienti, non serve che abbiano un accesso. Poi crei i clienti, e per ognuno host, installazioni e attività; gli asset si creano dalla pagina *Asset*.
@@ -103,33 +129,55 @@ Quando vuoi, mi dai questi dati e lo aggiungo: gli utenti locali restano come ac
 
 - Password con argon2, minimo 10 caratteri con maiuscole, minuscole e numero; blocco dopo 5 tentativi errati in 5 minuti.
 - Sessione in cookie `HttpOnly`, `SameSite=Lax`, `Secure` su HTTPS; protezione CSRF su ogni modifica; cambio password o disattivazione chiudono le sessioni aperte.
-- Ruoli controllati dal server (non solo dall'interfaccia); intestazioni di sicurezza e `frame-ancestors 'none'`.
+- Ruoli controllati dal server (non solo dall'interfaccia); intestazioni di sicurezza, `Content-Security-Policy` stretta (solo script dello stesso sito) e `frame-ancestors 'none'`.
 - Registro delle modifiche per ogni scrittura; storico degli stati degli asset.
 - Il database non è raggiungibile dall'esterno (nessuna porta pubblicata): solo Caddy (80/443) è esposto.
-- **Limiti noti:** la password `1111` del *Catalogo asset* è solo un blocco dell'interfaccia (con il login vero conviene sostituirla con un permesso per ruolo); la CSP consente script inline perché la pagina li usa; il limite dei tentativi di login è in memoria, per questo gira un solo processo (sufficiente per un uso interno).
+- **Limiti noti:** la password `1111` del *Catalogo asset* è solo un blocco dell'interfaccia (con il login vero conviene sostituirla con un permesso per ruolo); il limite dei tentativi di login è in memoria, per questo gira un solo processo (sufficiente per un uso interno).
 
 ## Sviluppo e test
 
+**Server** (Python 3.12+):
 ```bash
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q                                     # 15 test su SQLite
-DATABASE_URL=postgresql://utente:pwd@host/db pytest -q   # stessi test su PostgreSQL (database vuoto)
+pytest -q                                                # 17 test su SQLite
+DATABASE_URL=postgresql://utente:pwd@host/db pytest -q   # gli stessi su PostgreSQL (database vuoto)
 DEV_MODE=1 AUTO_CREATE_TABLES=1 SEED_DEMO=1 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-Password-1 \
-  uvicorn app.main:app --reload                # http://localhost:8000
+  uvicorn app.main:app --reload --port 8000
 ```
-Prove dell'interfaccia con un browser (Playwright): `tests/e2e/`. Documentazione interattiva delle API: imposta `ENABLE_DOCS=1` e apri `/api/docs`.
+
+**Interfaccia** (Node 22+):
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 (le chiamate /api vanno al server su :8000)
+npm run typecheck  # controllo dei tipi TypeScript
+npm test           # prove sulle funzioni di calcolo e sull'esportazione Excel
+npm run build      # compila in backend/app/web (è ciò che serve il server; nel container lo fa il Dockerfile)
+```
+
+**Prove con un browser vero** (Playwright; servono server avviato con i dati di esempio e interfaccia compilata):
+```bash
+cd tests/e2e
+BASE=http://localhost:8000 node e2e-desktop.js   # dashboard, clienti, asset, catalogo, utenti, lingua
+BASE=http://localhost:8000 node e2e-mobile.js    # iPhone: barra in basso, fogli, nessuno scorrimento laterale, ruoli
+BASE=http://localhost:8000 node e2e-pwa.js       # manifest, icone, service worker, uso senza rete, nessun dato in cache
+```
+Documentazione interattiva delle API: imposta `ENABLE_DOCS=1` e apri `/api/docs`.
 
 Nuova migrazione dopo aver cambiato `models.py`: `alembic revision --autogenerate -m "descrizione"` (dalla cartella `backend`, con `DATABASE_URL` che punta a un database aggiornato all'ultima versione).
 
 ## Struttura
 
 ```
-backend/app/        applicazione (models, routers, security, seed, static/ = interfaccia)
+frontend/           interfaccia React (src/pages, src/components, src/lib, src/i18n) e configurazione Vite/PWA
+backend/app/        server (models, routers, security, seed); web/ = interfaccia compilata (non nel repository)
 backend/alembic/    migrazioni del database
-backend/tests/      test automatici
+backend/tests/      test automatici del server
+tests/e2e/          prove con browser (desktop, telefono, PWA)
 deploy/             entrypoint del container e Caddyfile
 scripts/            setup guidato, installazione automatica, backup, ripristino, gestione amministratori
 docker-compose.yml  db + app + caddy
+Dockerfile          compila l'interfaccia (Node) e costruisce il servizio (Python)
 ```

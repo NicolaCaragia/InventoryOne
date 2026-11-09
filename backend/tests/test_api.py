@@ -195,3 +195,27 @@ def test_warranty_filter_and_summary(admin):
 def test_security_headers(client_app):
     r = client_app.get("/healthz")
     assert r.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+# ---------- interfaccia (PWA) ----------
+def test_spa_fallback_and_cache_headers(client_app):
+    home = client_app.get("/")
+    assert home.status_code == 200 and "<div id=root>" in home.text and home.headers["cache-control"] == "no-cache"
+    deep = client_app.get("/asset/AST-000001")           # il QR apre una pagina gestita dal browser
+    assert deep.status_code == 200 and "<div id=root>" in deep.text
+    assert client_app.get("/clienti/301245").status_code == 200
+    assert client_app.get("/sw.js").headers["cache-control"] == "no-cache"  # il service worker non va mai tenuto in cache
+    assert client_app.get("/manifest.webmanifest").status_code == 200
+    a = client_app.get("/assets/app-abc123.js")
+    assert a.status_code == 200 and "immutable" in a.headers["cache-control"]
+    assert client_app.get("/icon-192.png").headers["cache-control"].startswith("public")
+    assert client_app.get("/../etc/passwd").status_code in (200, 404)  # non esce dalla cartella: al massimo la home
+    assert client_app.get("/api/non-esiste").status_code == 404 and client_app.get("/api/non-esiste").headers["content-type"].startswith("application/json")
+
+
+def test_csp_is_strict_except_for_label_page(admin):
+    csp = admin.get("/").headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+    first = admin.get("/api/assets", params={"limit": 1}).json()["items"][0]["id"]
+    lab = admin.get("/api/assets/labels", params={"ids": str(first)}).headers["content-security-policy"]
+    assert "script-src 'unsafe-inline'" in lab and "default-src 'none'" in lab

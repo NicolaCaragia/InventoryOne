@@ -10,6 +10,16 @@ os.environ["ADMIN_PASSWORD"] = "Admin-Password-1"
 os.environ["SEED_DEMO"] = "1"
 os.environ["AUTO_CREATE_TABLES"] = "1"
 
+# interfaccia finta: i test del server non richiedono la compilazione di frontend/
+_web = Path(_tmp) / "web"
+(_web / "assets").mkdir(parents=True)
+(_web / "index.html").write_text("<!doctype html><title>InventoryOne</title><div id=root></div>")
+(_web / "sw.js").write_text("// sw")
+(_web / "manifest.webmanifest").write_text("{}")
+(_web / "icon-192.png").write_bytes(b"png")
+(_web / "assets" / "app-abc123.js").write_text("console.log(1)")
+os.environ["WEB_DIR"] = str(_web)
+
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
