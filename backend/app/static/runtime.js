@@ -122,7 +122,8 @@
     resolveReady();
     refresh();
     let lastW = document.body.clientWidth;
-    new ResizeObserver(() => { const w = document.body.clientWidth; if (Math.abs(w - lastW) > 1) { lastW = w; schedule(); } }).observe(document.body);
+    // il ridisegno parte al fotogramma successivo: farlo dentro l'osservatore genera l'avviso «ResizeObserver loop» (Firefox, Safari)
+    new ResizeObserver(() => { requestAnimationFrame(() => { const w = document.body.clientWidth; if (Math.abs(w - lastW) > 1) { lastW = w; schedule(); } }); }).observe(document.body);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

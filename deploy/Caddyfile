@@ -3,6 +3,12 @@
 #   internal        certificato emesso dalla CA interna di Caddy (rete interna; il browser avvisa finché non si
 #                   installa il certificato radice, vedi README)
 #   tua@email.it    certificato Let's Encrypt (dominio pubblico raggiungibile da Internet sulle porte 80 e 443)
+{
+	# Se il sito si apre con un indirizzo IP, il browser non dice a Caddy quale sito vuole (niente SNI):
+	# senza questa riga Caddy non saprebbe quale certificato presentare e il collegamento HTTPS fallirebbe.
+	default_sni {$SITE_ADDRESS:localhost}
+}
+
 {$SITE_ADDRESS:localhost} {
 	tls {$CADDY_TLS:internal}
 	encode gzip

@@ -33,4 +33,5 @@ def admin(user: User = Depends(current_user)) -> User:
 
 
 def audit(db: Session, user: User | None, action: str, entity: str, entity_id: str | int = "", detail: str = "") -> None:
-    db.add(AuditLog(user_email=user.email if user else "sistema", action=action, entity=entity, entity_id=str(entity_id), detail=detail[:2000]))
+    # i campi del registro hanno una lunghezza massima: PostgreSQL rifiuta i testi più lunghi, quindi si tagliano qui
+    db.add(AuditLog(user_email=(user.email if user else "sistema")[:200], action=action[:40], entity=entity[:40], entity_id=str(entity_id)[:60], detail=detail[:2000]))

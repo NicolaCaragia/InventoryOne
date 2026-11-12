@@ -60,6 +60,10 @@
   .inv .as-tools label > span, .inv dialog .as-form label > span { display: block; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-bottom: 2px; }
   .inv .as-tools input, .inv .as-tools select, .inv dialog .as-form input, .inv dialog .as-form select, .inv dialog .as-form textarea, .inv .us-form input, .inv .us-form select {
     font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-sm); min-width: 0; width: 100%; box-sizing: border-box; }
+  .inv .as-tools label.as-check { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 36px; }
+  .inv .as-tools label.as-check input { width: 18px; height: 18px; flex: 0 0 auto; margin: 0; }
+  .inv .as-tools label.as-check > span { display: inline; margin: 0; color: var(--color-fg); font-size: var(--cds-font-size-body); }
+  @media (max-width: 800px) { .inv .as-tools { grid-template-columns: 1fr 1fr; } .inv .as-tools label:first-child, .inv .as-tools label.as-check { grid-column: 1 / -1; } .inv dialog .as-qr img { width: 96px; height: 96px; } }
   .inv .as-actions { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center; }
   .inv table.as-table td, .inv table.as-table th { white-space: nowrap; }
   .inv table.as-table tbody tr[data-id] { cursor: pointer; }
@@ -174,7 +178,7 @@
         h('label', null, h('span', {text: T('Stato')}), sel('status')),
         h('label', null, h('span', {text: 'Vendor'}), sel('vendor')),
         h('label', null, h('span', {text: T('Cliente')}), sel('client')),
-        h('label', {style: 'display:flex;align-items:center;gap:6px;align-self:end;padding-bottom:6px'}, warr, h('span', {style: 'display:inline;margin:0', text: T('Garanzia in scadenza (90 giorni)')}))));
+        h('label', {class: 'as-check'}, warr, h('span', {text: T('Garanzia in scadenza (90 giorni)')}))));
     const labelBtn = h('button', {type: 'button', class: 'inv-btn', 'data-draw': 'as_tools_state', text: T('Etichette QR'), onclick: () => {
       if (!as.sel.size) { alert(T('Seleziona almeno un asset')); return; }
       window.open('/api/assets/labels?ids=' + [...as.sel].slice(0, 200).join(','), '_blank', 'noopener');
@@ -381,6 +385,44 @@
   dash.draw('us_audit', (tb) => {
     tb.replaceChildren(...us.audit.map((r) => h('tr', null, h('td', {class: 'inv-muted', text: fmtDT(r.at)}), h('td', {text: r.user}), h('td', {text: r.action}), h('td', {text: r.entity + ' ' + r.id}), h('td', {class: 'inv-muted', text: r.detail}))));
   });
+
+  // ===================================================================
+  //  DATI DEL CLIENTE (nome, tecnico, collegamenti): si modificano dal dettaglio, in modalità modifica
+  // ===================================================================
+  D({'Modifica dati cliente': 'Kundendaten bearbeiten', 'Nome cliente': 'Kundenname', 'Tecnico assegnato': 'Zugewiesener Techniker', 'Collegamento al monitoraggio': 'Link zum Monitoring',
+    'Collegamento a SharePoint': 'Link zu SharePoint', 'Collegamento alle password': 'Link zu den Passwörtern', 'Lascia vuoto se non c\'è. Deve iniziare con https://': 'Leer lassen, wenn nicht vorhanden. Muss mit https:// beginnen',
+    'Il codice cliente non si può cambiare.': 'Der Kundencode kann nicht geändert werden.', 'Il nome è obbligatorio.': 'Der Name ist ein Pflichtfeld.'});
+  const editClient = () => {
+    if (!canEdit()) return;
+    const c = I.store.clients.find((x) => x.client === dash.params().client);
+    if (!c) return;
+    const name = h('input', {maxlength: 60, value: c.name, autocomplete: 'off'});
+    const names = [...new Set(I.store.technicians.map((t) => t.name).concat(c.collega ? [c.collega] : []))].sort((a, b) => a.localeCompare(b));
+    const tech = h('select', null, ...names.map((n) => h('option', {value: n, text: n})));
+    tech.value = c.collega;
+    const mk = (v) => h('input', {type: 'url', inputmode: 'url', maxlength: 300, value: v || '', placeholder: 'https://', autocomplete: 'off'});
+    const mon = mk(c.link_mon), sp = mk(c.link_sp), pw = mk(c.link_pw);
+    const err = h('p', {class: 'us-err', role: 'alert'});
+    const lab = (t, el, wide) => h('label', {class: wide ? 'wide' : ''}, h('span', {text: t}), el);
+    const body = h('div', null, h('div', {class: 'as-form'}, lab(T('Nome cliente') + ' *', name), lab(T('Tecnico assegnato') + ' *', tech), lab(T('Collegamento al monitoraggio'), mon, true), lab(T('Collegamento a SharePoint'), sp, true),
+      lab(T('Collegamento alle password'), pw, true)), h('p', {class: 'inv-note', style: 'margin:8px 0 0', text: T('Lascia vuoto se non c\'è. Deve iniziare con https://') + ' · ' + T('Il codice cliente non si può cambiare.')}), err);
+    const dlg = modal(T('Modifica dati cliente') + ' · ' + c.code, body, true);
+    const save = h('button', {type: 'button', class: 'inv-btn as-primary', text: T('Salva'), onclick: async () => {
+      err.textContent = '';
+      if (!name.value.trim()) { err.textContent = T('Il nome è obbligatorio.'); return; }
+      save.disabled = true;
+      try {
+        const r = await api('PATCH', '/api/clients/' + encodeURIComponent(c.code), {name: name.value, technician: tech.value, link_mon: mon.value.trim(), link_sp: sp.value.trim(), link_pw: pw.value.trim()});
+        dlg.close();
+        if (r.client !== c.client) dash.setParams({client: r.client});   // il nome fa parte dell'indirizzo della pagina
+        await I.reload();
+      } catch (e) { err.textContent = msg(e); save.disabled = false; }
+    }});
+    dlg.querySelector('.inv-modal-box').append(h('div', {class: 'af-btns'}, save, h('button', {type: 'button', class: 'inv-btn', text: T('Annulla'), onclick: () => dlg.close()})));
+    name.focus();
+  };
+  const editClientBtn = root.querySelector('.inv-editclient');
+  if (editClientBtn) editClientBtn.addEventListener('click', editClient);
 
   // ---------- collegamento al router della pagina ----------
   dash.onData(() => {

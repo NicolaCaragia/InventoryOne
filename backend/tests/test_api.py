@@ -195,3 +195,58 @@ def test_warranty_filter_and_summary(admin):
 def test_security_headers(client_app):
     r = client_app.get("/healthz")
     assert r.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+# ---------- correzioni della revisione ----------
+def test_failed_login_with_long_email_does_not_crash(anon):
+    # il registro ha campi a lunghezza fissa: su PostgreSQL un'email lunga faceva rispondere «errore del server»
+    long = ("a" * 150) + "@example.com"
+    assert anon.login(long, "x").status_code == 401
+    assert anon.login("b" * 500 + "@example.com", "x").status_code == 422   # oltre il limite del campo
+    assert anon.login("admin@example.com", "p" * 5000).status_code == 422
+    from app.security import limiter
+    limiter.hits.clear()
+
+
+def test_login_limit_per_ip(anon):
+    from app.security import limiter
+    limiter.hits.clear()
+    codes = [anon.login(f"nessuno{i}@example.com", "sbagliata").status_code for i in range(32)]
+    assert codes[:30] == [401] * 30 and codes[30:] == [429, 429]   # email sempre diverse: scatta il limite per indirizzo
+    assert anon.login("admin@example.com", "Admin-Password-1").status_code == 429
+    limiter.hits.clear()
+    assert anon.login("admin@example.com", "Admin-Password-1").status_code == 200
+
+
+def test_export_never_writes_formulas(admin):
+    import io
+
+    from openpyxl import load_workbook
+    r = admin.post("/api/assets", {"vendor": "Fortinet", "model": "=1+1", "serial": "=HYPERLINK(\"http://x\")", "notes": "+cmd"})
+    assert r.status_code == 201
+    x = admin.get("/api/assets/export.xlsx", params={"q": "=1+1"})
+    ws = load_workbook(io.BytesIO(x.content)).active
+    cells = [c for row in ws.iter_rows(min_row=2) for c in row if c.value not in (None, "")]
+    assert any(c.value == "=1+1" for c in cells) and all(c.data_type != "f" for c in cells)
+    admin.post(f"/api/assets/{r.json()['id']}/status", {"to": "dismesso"})
+    admin.delete(f"/api/assets/{r.json()['id']}")
+
+
+def test_asset_cannot_go_to_dismissed_client(admin):
+    admin.post("/api/clients", {"code": "DSM001", "name": "da dismettere", "technician": "Andrea Greco"})
+    admin.post("/api/clients/DSM001/dismiss")
+    a = admin.post("/api/assets", {"vendor": "HPE", "model": "DL380"}).json()
+    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "in_uso", "client": "DSM001"}).status_code == 409
+    assert admin.post("/api/assets", {"vendor": "HPE", "model": "DL380", "client": "DSM001"}).status_code == 409
+    admin.post(f"/api/assets/{a['id']}/status", {"to": "dismesso"})
+    admin.delete(f"/api/assets/{a['id']}")
+    assert admin.delete("/api/clients/DSM001").status_code == 204
+
+
+def test_client_can_be_edited(admin):
+    admin.post("/api/clients", {"code": "EDT001", "name": "prima", "technician": "Andrea Greco"})
+    r = admin.patch("/api/clients/EDT001", {"name": "dopo", "technician": "Chiara Fontana", "link_mon": "https://mon.example/1"})
+    assert r.status_code == 200 and r.json()["client"] == "EDT001-DOPO" and r.json()["collega"] == "Chiara Fontana" and r.json()["link_mon"] == "https://mon.example/1"
+    assert admin.patch("/api/clients/EDT001", {"link_sp": "javascript:alert(1)"}).status_code == 422
+    assert admin.patch("/api/clients/EDT001", {"technician": "Nessuno"}).status_code == 422
+    assert admin.delete("/api/clients/EDT001").status_code == 204

@@ -59,6 +59,13 @@ def _get(db: Session, ref: str) -> Asset:
     return a
 
 
+def _active_client(db: Session, ref: str) -> Client:
+    c = get_client(db, ref)
+    if c.status == "dismesso":
+        raise HTTPException(409, "Il cliente è dismesso: ripristinalo prima di assegnargli un asset")
+    return c
+
+
 class AssetIn(BaseModel):
     vendor: str
     model: str
@@ -143,7 +150,7 @@ def create_asset(b: AssetIn, me: User = Depends(writer), db: Session = Depends(g
               location=clean(b.location, 120, "posizione", False), purchase_date=_date(b.purchase_date, "acquisto"), warranty_end=_date(b.warranty_end, "scadenza garanzia"),
               notes=clean(b.notes, 4000, "note", False))
     if b.client:
-        a.client = get_client(db, b.client)
+        a.client = _active_client(db, b.client)
         a.status = "in_uso"
     db.add(a)
     db.flush()
@@ -165,6 +172,11 @@ def export_xlsx(q: str = "", status: str = "", client: str = "", vendor: str = "
     for a in rows:
         ws.append([a.tag, a.vendor, a.model, a.serial, STATUS_LABEL[a.status], a.client.full if a.client else "", a.location,
                    a.purchase_date.isoformat() if a.purchase_date else "", a.warranty_end.isoformat() if a.warranty_end else "", a.notes])
+    # i testi restano testi: senza questo un valore che inizia con «=» (es. nelle note) diventerebbe una formula di Excel
+    for row in ws.iter_rows(min_row=2):
+        for cell in row:
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
     for col, w in zip("ABCDEFGHIJ", (12, 16, 28, 22, 16, 34, 20, 12, 14, 40)):
         ws.column_dimensions[col].width = w
     buf = io.BytesIO()
@@ -275,7 +287,7 @@ def change_status(ref: str, b: StatusIn, me: User = Depends(writer), db: Session
     before = a.status
     if b.to == "in_uso":
         if b.client:
-            a.client = get_client(db, b.client)
+            a.client = _active_client(db, b.client)
         if not a.client:
             raise HTTPException(422, "Per mettere l'asset in uso scegli il cliente")
     elif b.to in ("magazzino", "dismesso"):

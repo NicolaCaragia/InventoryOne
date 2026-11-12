@@ -59,8 +59,8 @@ echo ">> Pianifico il backup giornaliero (ore 02:30) in $(pwd)/backups"
 chmod +x scripts/*.sh
 CRON="30 2 * * * root cd $(pwd) && ./scripts/backup.sh >> backups/backup.log 2>&1"
 mkdir -p backups && chmod 700 backups
-echo "$CRON" > /etc/cron.d/inventario-backup
-chmod 644 /etc/cron.d/inventario-backup
+echo "$CRON" > /etc/cron.d/inventoryone-backup
+chmod 644 /etc/cron.d/inventoryone-backup
 
 echo ">> Attendo che il servizio risponda"
 for i in $(seq 1 60); do

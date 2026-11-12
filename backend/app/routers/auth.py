@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,13 +18,13 @@ _DUMMY = hash_password("Dummy-password-0")
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
 
 
 class PasswordIn(BaseModel):
-    current: str
-    new: str
+    current: str = Field(max_length=200)
+    new: str = Field(max_length=200)
 
 
 def user_out(u: User) -> dict:
@@ -40,13 +40,14 @@ def _set_cookies(resp: Response, u: User) -> None:
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
-    key = f"{email}|{request.client.host if request.client else ''}"
-    if limiter.blocked(key):
+    ip = request.client.host if request.client else ""
+    key, ip_key = f"{email}|{ip}", f"ip|{ip}"
+    if limiter.blocked(key, ip_key):
         raise HTTPException(429, "Troppi tentativi: riprova tra qualche minuto")
     u = db.scalar(select(User).where(User.email == email))
     ok = verify_password(u.password_hash if u and u.auth_provider == "local" else _DUMMY, body.password) and bool(u and u.active and u.auth_provider == "local")
     if not ok:
-        limiter.fail(key)
+        limiter.fail(key, ip_key)
         audit(db, None, "login-fallito", "user", email)
         db.commit()
         raise HTTPException(401, "Email o password non corretti")

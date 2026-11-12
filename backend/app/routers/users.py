@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -15,14 +15,14 @@ class UserIn(BaseModel):
     email: str
     name: str = ""
     role: str = "lettura"
-    password: str
+    password: str = Field(max_length=200)
 
 
 class UserPatch(BaseModel):
     name: str | None = None
     role: str | None = None
     active: bool | None = None
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=200)
 
 
 def _out(u: User) -> dict:

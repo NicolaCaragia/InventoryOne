@@ -229,7 +229,7 @@ fi
 say
 say "Poi:"
 say "  • Se il browser avvisa del certificato (rete interna): installa il certificato radice con"
-say "      ${D}docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .${N}"
+say "      ${D}sudo docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .${N}"
 say "  • Aggiungi i tecnici da «Utenti e registro» e crea i primi clienti."
-say "  • Copie di sicurezza:  ./scripts/backup.sh   ·   Ripristino:  ./scripts/restore.sh FILE"
-say "  • Password persa:      ./scripts/create-admin.sh reset-password EMAIL"
+say "  • Copie di sicurezza:  sudo ./scripts/backup.sh   ·   Ripristino:  sudo ./scripts/restore.sh FILE"
+say "  • Password persa:      sudo ./scripts/create-admin.sh reset-password EMAIL"

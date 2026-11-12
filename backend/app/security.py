@@ -62,9 +62,11 @@ def csrf_ok(token: str, cookie: str, user_id: int) -> bool:
 
 
 class LoginLimiter:
-    """Blocca i tentativi di login ripetuti (5 in 5 minuti per email+IP)."""
-    def __init__(self, limit: int = 5, window: int = 300) -> None:
-        self.limit, self.window = limit, window
+    """Blocca i tentativi di login ripetuti: 5 errori in 5 minuti per email+IP, 30 per IP (qualunque email)."""
+    MAX_KEYS = 20000  # tetto alla memoria usata: oltre, si scartano le chiavi senza tentativi recenti
+
+    def __init__(self, limit: int = 5, window: int = 300, ip_limit: int = 30) -> None:
+        self.limit, self.window, self.ip_limit = limit, window, ip_limit
         self.hits: dict[str, deque] = defaultdict(deque)
 
     def _prune(self, key: str) -> deque:
@@ -74,11 +76,19 @@ class LoginLimiter:
             q.popleft()
         return q
 
-    def blocked(self, key: str) -> bool:
-        return len(self._prune(key)) >= self.limit
+    def _cap(self, key: str) -> int:
+        return self.ip_limit if key.startswith("ip|") else self.limit
 
-    def fail(self, key: str) -> None:
-        self._prune(key).append(time.time())
+    def blocked(self, *keys: str) -> bool:
+        return any(len(self._prune(k)) >= self._cap(k) for k in keys)
+
+    def fail(self, *keys: str) -> None:
+        now = time.time()
+        for k in keys:
+            self._prune(k).append(now)
+        if len(self.hits) > self.MAX_KEYS:
+            for k in [k for k in list(self.hits) if not self._prune(k)]:
+                self.hits.pop(k, None)
 
     def clear(self, key: str) -> None:
         self.hits.pop(key, None)

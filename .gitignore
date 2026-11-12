@@ -16,3 +16,6 @@ venv/
 .vscode/
 .DS_Store
 node_modules/
+
+# interfaccia React compilata (solo sul ramo react-pwa)
+backend/app/web/
