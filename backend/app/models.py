@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -14,7 +14,6 @@ def now() -> datetime:
 
 
 ROLES = ("admin", "tecnico", "lettura")
-ASSET_STATUSES = ("magazzino", "in_uso", "in_riparazione", "dismesso")
 
 
 class User(Base):
@@ -101,50 +100,6 @@ class Activity(Base):
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     client: Mapped[Client] = relationship()
-
-
-class CatalogItem(Base):
-    __tablename__ = "catalog_items"
-    __table_args__ = (UniqueConstraint("vendor", "kind", "name_key", name="uq_catalog"),)
-    id: Mapped[int] = mapped_column(primary_key=True)
-    vendor: Mapped[str] = mapped_column(String(40), index=True)
-    kind: Mapped[str] = mapped_column(String(8))  # asset | fw
-    name: Mapped[str] = mapped_column(String(60))
-    name_key: Mapped[str] = mapped_column(String(60))  # minuscolo, per evitare doppioni
-    builtin: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
-
-
-class Asset(Base):
-    """Asset fisico con ciclo di vita (come in Snipe-IT): tag, seriale, stato, assegnazione, garanzia."""
-    __tablename__ = "assets"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tag: Mapped[str] = mapped_column(String(20), unique=True, index=True)
-    vendor: Mapped[str] = mapped_column(String(40), index=True)
-    model: Mapped[str] = mapped_column(String(80))
-    serial: Mapped[str] = mapped_column(String(80), default="")
-    status: Mapped[str] = mapped_column(String(20), default="magazzino", index=True)
-    client_id: Mapped[Optional[int]] = mapped_column(ForeignKey("clients.id"), nullable=True, index=True)
-    location: Mapped[str] = mapped_column(String(120), default="")
-    purchase_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    warranty_end: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    notes: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
-    client: Mapped[Optional[Client]] = relationship()
-
-
-class AssetEvent(Base):
-    __tablename__ = "asset_events"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True)
-    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    user_email: Mapped[str] = mapped_column(String(200), default="")
-    action: Mapped[str] = mapped_column(String(20))  # creato | stato | modificato
-    from_status: Mapped[str] = mapped_column(String(20), default="")
-    to_status: Mapped[str] = mapped_column(String(20), default="")
-    client_code: Mapped[str] = mapped_column(String(12), default="")
-    note: Mapped[str] = mapped_column(Text, default="")
 
 
 class AuditLog(Base):

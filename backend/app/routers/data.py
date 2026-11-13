@@ -1,4 +1,4 @@
-"""Clienti, installazioni, host, attività e catalogo."""
+"""Clienti, installazioni, host e attività."""
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..common import VENDORS, clean, clean_url, get_client, host_row, install_row, num_id, parse_ilo
 from ..db import get_db
 from ..deps import audit, current_user, writer
-from ..models import Activity, Asset, CatalogItem, Client, Host, Installation, Technician, User
+from ..models import Activity, Client, Host, Installation, Technician, User
 
 router = APIRouter(prefix="/api", tags=["dati"])
 
@@ -122,8 +122,6 @@ def client_delete(ref: str, me: User = Depends(writer), db: Session = Depends(ge
     c = db.scalar(select(Client).where(Client.code == ref.split("-")[0]))
     if not c:
         raise HTTPException(404, "Cliente non trovato")
-    if db.scalar(select(func.count()).select_from(Asset).where(Asset.client_id == c.id)):
-        raise HTTPException(409, "Ci sono asset assegnati a questo cliente: liberali prima dalla pagina Asset")
     # un cliente appena creato e senza dati può essere eliminato anche se non dismesso (come nella dashboard)
     has_data = db.scalar(select(func.count()).select_from(Installation).where(Installation.client_id == c.id)) or db.scalar(
         select(func.count()).select_from(Host).where(Host.client_id == c.id))
@@ -326,49 +324,3 @@ def create_activity(b: ActivityIn, me: User = Depends(writer), db: Session = Dep
     audit(db, me, "crea", "activity", a.id, c.full)
     db.commit()
     return _act_out(a)
-
-
-# ---------------- catalogo ----------------
-class CatalogIn(BaseModel):
-    vendor: str
-    kind: str
-    name: str
-
-
-def _cat_out(x: CatalogItem) -> dict:
-    return {"id": f"c{x.id}", "vendor": x.vendor, "kind": x.kind, "name": x.name, "builtin": x.builtin}
-
-
-@router.get("/catalog")
-def list_catalog(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    return [_cat_out(x) for x in db.scalars(select(CatalogItem).order_by(CatalogItem.id))]
-
-
-@router.post("/catalog", status_code=201)
-def add_catalog(b: CatalogIn, me: User = Depends(writer), db: Session = Depends(get_db)):
-    if b.kind not in ("asset", "fw"):
-        raise HTTPException(422, "Tipo non valido")
-    name = clean(b.name, 60, "nome")
-    vendor = b.vendor if b.vendor in VENDORS + ["HPE iLO"] else None
-    if not vendor:
-        raise HTTPException(422, "Vendor non valido")
-    if db.scalar(select(CatalogItem.id).where(CatalogItem.vendor == vendor, CatalogItem.kind == b.kind, CatalogItem.name_key == name.lower())):
-        raise HTTPException(409, "Esiste già")
-    x = CatalogItem(vendor=vendor, kind=b.kind, name=name, name_key=name.lower(), created_by=me.id)
-    db.add(x)
-    db.flush()
-    audit(db, me, "crea", "catalog", x.id, f"{vendor} {b.kind} {name}")
-    db.commit()
-    return _cat_out(x)
-
-
-@router.delete("/catalog/{raw}", status_code=204)
-def del_catalog(raw: str, me: User = Depends(writer), db: Session = Depends(get_db)):
-    x = db.get(CatalogItem, num_id(raw, "c"))
-    if not x:
-        raise HTTPException(404, "Voce non trovata")
-    if x.builtin:
-        raise HTTPException(409, "Le voci di partenza non si possono rimuovere")
-    audit(db, me, "elimina", "catalog", x.id, f"{x.vendor} {x.kind} {x.name}")
-    db.delete(x)
-    db.commit()

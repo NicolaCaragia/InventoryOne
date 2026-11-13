@@ -8,7 +8,7 @@ from sqlalchemy import select
 from .db import SessionLocal
 from .models import User
 from .security import check_password_policy, hash_password
-from .seed import ensure_catalog, seed_demo
+from .seed import seed_demo
 
 
 def _ask_password() -> str:
@@ -56,7 +56,6 @@ def main(argv: list[str]) -> int:
             db.commit()
             print("Password aggiornata.")
         elif cmd == "seed-demo":
-            ensure_catalog(db)
             print(seed_demo(db))
         else:
             print(__doc__)

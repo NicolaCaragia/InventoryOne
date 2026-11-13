@@ -15,13 +15,12 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   const txt = async (sel) => ((await page.locator(sel).first().innerText()) || '').replace(/\s+/g, ' ');
 
   console.log('Accesso');
-  await page.goto(BASE + '/asset/AST-000010'); await page.waitForURL(/\/login\?next=/);
-  check('indirizzo del QR senza accesso: si passa dal login', true);
+  await page.goto(BASE + '/?page=clienti&client=301245-BERTOLI+MECCANICA&view=detail'); await page.waitForURL(/\/login\?next=/);
+  check('pagina richiesta senza accesso: si passa dal login', true);
   await page.fill('#email', 'admin@example.com'); await page.fill('#pw', 'sbagliata'); await page.click('#go'); await page.waitForFunction(() => document.getElementById('err').textContent !== '');
   check('password errata: messaggio', /non corretti/.test(await txt('#err')));
-  await page.fill('#pw', 'Admin-Password-1'); await page.click('#go'); await page.waitForSelector('dialog.as-dlg[open]');
-  check('dopo l\'accesso si apre la scheda dell\'asset richiesto', /AST-000010/.test(await txt('dialog.as-dlg .if-title')));
-  await page.keyboard.press('Escape');
+  await page.fill('#pw', 'Admin-Password-1'); await page.click('#go'); await page.waitForSelector('#d-windowsserver tbody tr');
+  check('dopo l\'accesso si apre la pagina richiesta (il cliente)', /301245-BERTOLI MECCANICA/.test(await txt('[data-draw="d_title"]')));
 
   console.log('Panoramica e filtri');
   await page.goto(BASE + '/'); await page.waitForFunction(() => /\d/.test((document.querySelector('#w-host') || {}).textContent || ''));
@@ -99,27 +98,8 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   await page.click('#clienti .inv-editbtn');
   check('modifica disattivata', (await page.getAttribute('#clienti .inv-editbtn', 'aria-pressed')) === 'false');
 
-  console.log('Asset');
-  await page.click('[data-nav="assets"]'); await page.waitForSelector('tbody[data-draw="as_rows"] tr[data-id]');
-  await page.click('#pagina-assets .inv-btn:has-text("Nuovo asset")');
-  const d = page.locator('dialog.as-dlg[open]');
-  await d.locator('input').nth(0).fill('Palo Alto'); await d.locator('input').nth(1).fill('PA-440'); await d.locator('input').nth(2).fill('E2E-0001'); await d.locator('button:has-text("Crea asset")').click();
-  await page.waitForFunction(() => /AST-\d+/.test((document.querySelector('dialog.as-dlg .if-title') || {}).textContent || ''));
-  await page.waitForFunction(() => { const i = document.querySelector('dialog.as-dlg .as-qr img'); return i && i.complete && i.naturalWidth > 0; });
-  check('asset creato, scheda con QR', true);
-  const d2 = page.locator('dialog.as-dlg[open]');
-  await d2.locator('select').first().selectOption('in_uso'); await d2.locator('select').nth(1).selectOption({ index: 1 }); await d2.locator('button:has-text("Applica")').click();
-  await page.waitForSelector('dialog.as-dlg .as-hist li:has-text("→")');
-  check('cambio stato e storico', true);
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.click('dialog.as-dlg a:has-text("Stampa etichetta")')]); await pop.waitForLoadState();
-  check('etichetta QR', (await pop.locator('.lb svg').count()) === 1); await pop.close();
-  await page.keyboard.press('Escape');
-  const [x] = await Promise.all([page.waitForEvent('download'), page.click('#pagina-assets a:has-text("Esporta in Excel")')]);
-  check('export Excel degli asset', /^asset-.*\.xlsx$/.test(x.suggestedFilename()));
-
-  console.log('Catalogo, utenti, lingua');
-  await page.click('[data-nav="catalogo"]'); await page.fill('.cat-pw', '1111'); await page.keyboard.press('Enter'); await page.waitForSelector('.cat-vendor');
-  check('catalogo sbloccato', (await page.locator('.cat-vendor').count()) === 10);
+  console.log('Menu, utenti, lingua');
+  check('nel menu non ci sono più Asset e Catalogo', (await page.locator('[data-nav="assets"], [data-nav="catalogo"]').count()) === 0 && (await page.locator('.inv-nav:first-child .inv-navitem').count()) === 3);
   await page.click('[data-nav="utenti"]'); await page.waitForSelector('tbody[data-draw="us_audit"] tr');
   const f = page.locator('#pagina-utenti .us-form').first();
   await f.locator('input').nth(0).fill('lettore@example.com'); await f.locator('input').nth(1).fill('Lettore'); await f.locator('select').selectOption('lettura'); await f.locator('input').nth(2).fill('Password-Valida-1'); await f.locator('button').click();
@@ -133,7 +113,7 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   const pc = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
   const m = await pc.newPage(); watch(m, 'telefono'); await login(m);
   const over = () => m.evaluate(() => document.documentElement.scrollWidth - 390);
-  for (const [name, path] of [['panoramica', '/'], ['dettagliata', '/?page=filtri'], ['clienti', '/?page=clienti'], ['cliente', '/?page=clienti&client=301245-BERTOLI+MECCANICA&view=detail'], ['asset', '/?page=assets'], ['catalogo', '/?page=catalogo'], ['utenti', '/?page=utenti']]) {
+  for (const [name, path] of [['panoramica', '/'], ['dettagliata', '/?page=filtri'], ['clienti', '/?page=clienti'], ['cliente', '/?page=clienti&client=301245-BERTOLI+MECCANICA&view=detail'], ['utenti', '/?page=utenti']]) {
     await m.goto(BASE + path); await m.waitForTimeout(900);
     check(`${name}: sta nello schermo`, (await over()) <= 0, await over());
   }

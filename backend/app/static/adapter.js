@@ -12,7 +12,6 @@
     client_status() { return I().store.clients.filter((c) => c.status === 'dismesso').map((c) => ({id: c.code, data: {code: c.code, status: 'dismessa'}})); },
     install_status() { return I().store.inventory.filter((r) => r.dismessa).map((r) => ({id: r.id, data: {itemId: r.id, status: 'dismessa'}})); },
     host_status() { return I().store.hosts.filter((h) => h.dismessa).map((h) => ({id: h.id, data: {itemId: h.id, status: 'dismessa'}})); },
-    catalog() { return I().store.catalog.filter((x) => !x.builtin).map((x) => ({id: x.id, data: {vendor: x.vendor, kind: x.kind, name: x.name, createdAt: 0}})); },
     installs() { return []; },
     install_edit() { return []; },
     host_add() { return []; },
@@ -56,7 +55,6 @@
       else if (name === 'installs') await api('POST', '/api/installations', {client: d.client, vendor: d.vendor, product: d.product, version: d.version, server: d.server, tipo: d.tipo, host: d.host || '', runs_on: d.runs_on || '', cluster: d.cluster || ''});
       else if (name === 'host_add') await api('POST', '/api/hosts', {client: d.client, host: d.host, ilo: d.ilo});
       else if (name === 'activities') await api('POST', '/api/activities', {client: d.client, first: d.first, last: d.last, desc: d.desc, date: d.date, link: d.link || ''});
-      else if (name === 'catalog') { const r = await api('POST', '/api/catalog', {vendor: d.vendor, kind: d.kind, name: d.name}); await after(); return {id: r.id}; }
       else throw Object.assign(new Error('Raccolta non supportata: ' + name), {code: 'failed'});
       await after();
       return {};
@@ -78,7 +76,6 @@
       else if (name === 'host_status') await ignore404(() => api('POST', '/api/hosts/' + id + '/restore'));
       else if (name === 'client_status') await ignore404(() => api('POST', '/api/clients/' + id + '/restore'));
       else if (name === 'clients') await api('DELETE', '/api/clients/' + id);
-      else if (name === 'catalog') await api('DELETE', '/api/catalog/' + id);
       else if (name === 'installs' || name === 'host_add') { /* le voci aggiunte sono già nel server: nulla da fare */ }
       else throw Object.assign(new Error('Raccolta non supportata: ' + name), {code: 'failed'});
       await after();

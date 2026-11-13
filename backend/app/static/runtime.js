@@ -1,7 +1,7 @@
 /* Runtime della dashboard: implementa le funzioni dash.* usate dalla pagina, con i dati letti dal server e i parametri nell'URL. */
 (function () {
   'use strict';
-  const store = {inventory: [], hosts: [], clients: [], catalog: [], technicians: [], me: null};
+  const store = {inventory: [], hosts: [], clients: [], technicians: [], me: null};
   let resolveReady;
   const ready = new Promise((r) => { resolveReady = r; });
   const state = {params: {}, calcs: {}, cache: {}, draws: {}, onData: [], pending: false, ready: false};
@@ -98,8 +98,8 @@
   // ---- caricamento dati dal server ----
   const listeners = new Set(); // funzioni che riemettono gli aggiornamenti ai "listener" della pagina
   const loadAll = async () => {
-    const [inv, hosts, clients, catalog, techs] = await Promise.all([api('GET', '/api/datasets/inventory'), api('GET', '/api/datasets/hosts'), api('GET', '/api/clients'), api('GET', '/api/catalog'), api('GET', '/api/technicians')]);
-    store.inventory = inv; store.hosts = hosts; store.clients = clients; store.catalog = catalog; store.technicians = techs;
+    const [inv, hosts, clients, techs] = await Promise.all([api('GET', '/api/datasets/inventory'), api('GET', '/api/datasets/hosts'), api('GET', '/api/clients'), api('GET', '/api/technicians')]);
+    store.inventory = inv; store.hosts = hosts; store.clients = clients; store.technicians = techs;
     state.cache = {};
   };
   const reload = async () => {
@@ -112,8 +112,6 @@
 
   const boot = async () => {
     state.params = readUrl();
-    const m = location.pathname.match(/^\/asset\/([A-Za-z0-9-]+)$/);
-    if (m) { state.params = {page: 'assets', asset: m[1].toUpperCase()}; history.replaceState(null, '', '/?page=assets&asset=' + encodeURIComponent(m[1].toUpperCase())); }
     try {
       store.me = await api('GET', '/api/auth/me');
       await loadAll();

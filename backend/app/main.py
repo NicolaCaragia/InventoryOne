@@ -10,9 +10,9 @@ from . import models  # noqa: F401  (registra le tabelle)
 from .config import settings
 from .db import Base, SessionLocal, engine
 from .models import User
-from .routers import assets, auth, data, users
+from .routers import auth, data, users
 from .security import hash_password
-from .seed import ensure_catalog, seed_demo
+from .seed import seed_demo
 
 STATIC = Path(__file__).parent / "static"
 
@@ -21,7 +21,6 @@ def bootstrap() -> None:
     if settings.auto_create_tables:
         Base.metadata.create_all(engine)
     with SessionLocal() as db:
-        ensure_catalog(db)
         if settings.admin_email and settings.admin_password and not db.scalar(select(User.id).limit(1)):
             db.add(User(email=settings.admin_email, name="Admin", role="admin", password_hash=hash_password(settings.admin_password)))
             db.commit()
@@ -35,11 +34,10 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Inventario clienti e asset", version="1.0", lifespan=lifespan, docs_url="/api/docs" if settings.enable_docs else None, redoc_url=None, openapi_url="/api/openapi.json" if settings.enable_docs else None)
+app = FastAPI(title="InventoryOne", version="1.0", lifespan=lifespan, docs_url="/api/docs" if settings.enable_docs else None, redoc_url=None, openapi_url="/api/openapi.json" if settings.enable_docs else None)
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(data.router)
-app.include_router(assets.router)
 
 CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
@@ -72,8 +70,7 @@ def login_page():
 
 
 @app.get("/", include_in_schema=False)
-@app.get("/asset/{tag}", include_in_schema=False)
-def spa(tag: str = ""):
+def spa():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
 
 

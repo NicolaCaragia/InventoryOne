@@ -35,7 +35,7 @@ class Api:
 
 @pytest.fixture(scope="session")
 def client_app():
-    with TestClient(app) as tc:  # avvia lo startup: tabelle, catalogo, admin, dati demo
+    with TestClient(app) as tc:  # avvia lo startup: tabelle, admin, dati demo
         yield tc
 
 

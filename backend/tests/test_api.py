@@ -16,7 +16,7 @@ def make_user(admin, email, role, pw="Password-Valida-1"):
 # ---------- accesso ----------
 def test_requires_login(anon):
     assert anon.get("/api/datasets/inventory").status_code == 401
-    assert anon.get("/api/assets").status_code == 401
+    assert anon.get("/api/clients").status_code == 401
     assert anon.get("/healthz").json() == {"ok": True}
 
 
@@ -79,7 +79,6 @@ def test_seed_and_datasets(admin):
     assert {"id", "client", "vendor", "product", "version", "server", "tipo", "host", "runs_on", "cluster", "collega", "link_mon", "dismessa"} <= set(row)
     assert row["id"].startswith("i") and hosts[0]["id"].startswith("h")
     assert hosts[0]["ilo"].startswith("iLO ")
-    assert len(admin.get("/api/catalog").json()) > 50
 
 
 # ---------- clienti / installazioni / host ----------
@@ -131,67 +130,6 @@ def test_delete_client_with_data_needs_dismiss(admin):
     assert admin.delete(f"/api/clients/{c['code']}").status_code in (409,)
 
 
-def test_catalog(admin):
-    r = admin.post("/api/catalog", {"vendor": "Palo Alto", "kind": "asset", "name": "PA-3410"})
-    assert r.status_code == 201
-    assert admin.post("/api/catalog", {"vendor": "Palo Alto", "kind": "asset", "name": "pa-3410"}).status_code == 409
-    assert admin.post("/api/catalog", {"vendor": "Nessuno", "kind": "asset", "name": "x"}).status_code == 422
-    assert admin.delete(f"/api/catalog/{r.json()['id']}").status_code == 204
-    builtin = next(x for x in admin.get("/api/catalog").json() if x["builtin"])
-    assert admin.delete(f"/api/catalog/{builtin['id']}").status_code == 409
-
-
-# ---------- asset ----------
-def test_asset_lifecycle_and_labels(admin):
-    code = admin.get("/api/clients").json()[0]["code"]
-    r = admin.post("/api/assets", {"vendor": "Fortinet", "model": "FortiGate 60F", "serial": "ZZ-TEST-0001", "warranty_end": "2026-12-01", "purchase_date": "2024-01-10"})
-    assert r.status_code == 201, r.text
-    a = r.json()
-    assert a["tag"].startswith("AST-") and a["status"] == "magazzino"
-    assert admin.post("/api/assets", {"vendor": "Fortinet", "model": "x", "serial": "zz-test-0001"}).status_code == 409
-    assert admin.post("/api/assets", {"vendor": "Fortinet", "model": "x", "warranty_end": "domani"}).status_code == 422
-    # in uso richiede il cliente
-    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "in_uso"}).status_code == 422
-    r = admin.post(f"/api/assets/{a['id']}/status", {"to": "in_uso", "client": code, "note": "installato"})
-    assert r.json()["status"] == "in_uso" and r.json()["client"]["code"] == code
-    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "in_riparazione"}).json()["client"]["code"] == code  # resta presso il cliente
-    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "magazzino"}).json()["client"] is None
-    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "magazzino"}).status_code == 409
-    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "dismesso"}).status_code == 200
-    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "in_uso", "client": code}).status_code == 409  # da dismesso solo a magazzino
-    ev = admin.get(f"/api/assets/{a['id']}/events").json()
-    assert [e["to"] for e in ev][::-1] == ["magazzino", "in_uso", "in_riparazione", "magazzino", "dismesso"]
-    # ricerca per tag e per seriale
-    assert admin.get("/api/assets", params={"q": a["tag"].lower()}).json()["total"] == 1
-    assert admin.get("/api/assets", params={"q": "zz-test"}).json()["total"] == 1
-    assert admin.get("/api/assets", params={"status": "dismesso"}).json()["total"] >= 1
-    # QR ed etichette
-    qr = admin.get(f"/api/assets/{a['tag']}/qr.svg")
-    assert qr.status_code == 200 and qr.headers["content-type"].startswith("image/svg") and "<svg" in qr.text
-    lab = admin.get("/api/assets/labels", params={"ids": f"{a['id']},{a['id'] + 0}", "w": 62, "h": 29})
-    assert lab.status_code == 200 and a["tag"] in lab.text and "<svg" in lab.text
-    assert admin.get("/api/assets/labels", params={"ids": "abc"}).status_code == 422
-    x = admin.get("/api/assets/export.xlsx")
-    assert x.status_code == 200 and x.content[:2] == b"PK"
-    # eliminazione: solo admin e solo se dismesso
-    tecnico = make_user(admin, "t2@example.com", "tecnico")
-    assert tecnico.delete(f"/api/assets/{a['id']}").status_code == 403
-    assert admin.delete(f"/api/assets/{a['id']}").status_code == 204
-    assert admin.get(f"/api/assets/{a['id']}").status_code == 404
-
-
-def test_asset_in_use_blocks_client_delete(admin):
-    asset = next(x for x in admin.get("/api/assets", params={"status": "in_uso", "limit": 5}).json()["items"])
-    assert admin.delete(f"/api/clients/{asset['client']['code']}").status_code == 409
-
-
-def test_warranty_filter_and_summary(admin):
-    s = admin.get("/api/assets/summary").json()
-    assert s["total"] > 100 and set(s["byStatus"]) == {"magazzino", "in_uso", "in_riparazione", "dismesso"}
-    soon = admin.get("/api/assets", params={"warranty_within": 90}).json()
-    assert all(i["status"] != "dismesso" and i["warranty_days"] is not None and i["warranty_days"] <= 90 for i in soon["items"])
-
-
 def test_security_headers(client_app):
     r = client_app.get("/healthz")
     assert r.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
@@ -218,31 +156,6 @@ def test_login_limit_per_ip(anon):
     assert anon.login("admin@example.com", "Admin-Password-1").status_code == 200
 
 
-def test_export_never_writes_formulas(admin):
-    import io
-
-    from openpyxl import load_workbook
-    r = admin.post("/api/assets", {"vendor": "Fortinet", "model": "=1+1", "serial": "=HYPERLINK(\"http://x\")", "notes": "+cmd"})
-    assert r.status_code == 201
-    x = admin.get("/api/assets/export.xlsx", params={"q": "=1+1"})
-    ws = load_workbook(io.BytesIO(x.content)).active
-    cells = [c for row in ws.iter_rows(min_row=2) for c in row if c.value not in (None, "")]
-    assert any(c.value == "=1+1" for c in cells) and all(c.data_type != "f" for c in cells)
-    admin.post(f"/api/assets/{r.json()['id']}/status", {"to": "dismesso"})
-    admin.delete(f"/api/assets/{r.json()['id']}")
-
-
-def test_asset_cannot_go_to_dismissed_client(admin):
-    admin.post("/api/clients", {"code": "DSM001", "name": "da dismettere", "technician": "Andrea Greco"})
-    admin.post("/api/clients/DSM001/dismiss")
-    a = admin.post("/api/assets", {"vendor": "HPE", "model": "DL380"}).json()
-    assert admin.post(f"/api/assets/{a['id']}/status", {"to": "in_uso", "client": "DSM001"}).status_code == 409
-    assert admin.post("/api/assets", {"vendor": "HPE", "model": "DL380", "client": "DSM001"}).status_code == 409
-    admin.post(f"/api/assets/{a['id']}/status", {"to": "dismesso"})
-    admin.delete(f"/api/assets/{a['id']}")
-    assert admin.delete("/api/clients/DSM001").status_code == 204
-
-
 def test_client_can_be_edited(admin):
     admin.post("/api/clients", {"code": "EDT001", "name": "prima", "technician": "Andrea Greco"})
     r = admin.patch("/api/clients/EDT001", {"name": "dopo", "technician": "Chiara Fontana", "link_mon": "https://mon.example/1"})
@@ -263,3 +176,9 @@ def test_cli_creates_admin_without_prompt(admin, monkeypatch):
     monkeypatch.setenv("INVENTORYONE_NEW_PASSWORD", "debole")
     with pytest.raises(SystemExit):
         cli.main(["cli", "create-admin", "altro@example.com"])
+
+
+def test_asset_and_catalog_sections_are_gone(admin):
+    # le sezioni «Asset» e «Catalogo asset» sono state tolte: le loro pagine e API non esistono più
+    for url in ("/api/assets", "/api/assets/summary", "/api/catalog", "/asset/AST-000001", "/api/assets/labels?ids=1"):
+        assert admin.get(url).status_code == 404, url
