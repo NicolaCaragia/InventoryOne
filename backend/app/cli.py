@@ -1,5 +1,6 @@
 """Comandi di servizio:  python -m app.cli create-admin EMAIL | reset-password EMAIL | seed-demo"""
 import getpass
+import os
 import sys
 
 from sqlalchemy import select
@@ -11,6 +12,13 @@ from .seed import ensure_catalog, seed_demo
 
 
 def _ask_password() -> str:
+    # usata dall'installazione guidata: la password arriva da una variabile d'ambiente invece che dalla tastiera
+    preset = os.environ.get("INVENTORYONE_NEW_PASSWORD")
+    if preset is not None:
+        err = check_password_policy(preset)
+        if err:
+            raise SystemExit(err)
+        return preset
     while True:
         p = getpass.getpass("Password: ")
         err = check_password_policy(p)

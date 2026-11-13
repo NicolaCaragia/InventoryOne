@@ -16,7 +16,7 @@ Si usa dal browser, dal PC e dal telefono. I dati stanno in un database PostgreS
 
 Vendor gestiti: Fortinet, Palo Alto, SonicWall, Citrix, Windows Server, Veeam, Broadcom ESXi, Proxmox, Hyper-V e HPE iLO. Interfaccia in italiano e tedesco.
 
-**Com'è fatto:** Python 3.12 · FastAPI · SQLAlchemy · PostgreSQL 16 · Caddy (HTTPS) · Docker Compose.
+**Com'è fatto:** Python · FastAPI · SQLAlchemy · PostgreSQL · Caddy (HTTPS). Si installa **direttamente su una macchina Debian**, come un normale servizio di sistema: niente Docker.
 
 ## Anteprima
 
@@ -64,39 +64,50 @@ Le immagini mostrano dati di esempio (clienti e nomi inventati).
 
 ## Installazione da zero su Proxmox
 
-Tempo: circa mezz'ora. Servono un server Proxmox, un PC da cui lo gestisci e Internet per la VM (scarica Docker e i componenti).
+Tempo: circa mezz'ora. Servono un server Proxmox, un PC da cui lo gestisci e Internet per la VM (scarica i pacchetti).
+Sulla VM si installa tutto direttamente: PostgreSQL, Caddy e Python dai pacchetti di Debian, InventoryOne come servizio. **Non serve Docker.**
 
 ### 1. Crea la macchina virtuale
 
-1. Scarica l'immagine **Debian 12 «netinst»** da debian.org e caricala in Proxmox: *local → ISO Images → Upload*.
-2. **Create VM** con questi valori (il resto come proposto):
+Serve una VM con **Debian 12** (va bene anche Debian 13 o Ubuntu 24.04): 2 core, 2 GB di RAM, 20 GB di disco. Puoi crearla in due modi.
 
-   | Scheda | Valore |
-   |---|---|
-   | General | Nome: `inventoryone` |
-   | OS | l'ISO di Debian appena caricata |
-   | System | spunta **Qemu Agent** |
-   | Disks | 20 GB |
-   | CPU | 2 core |
-   | Memory | 2048 MB |
-   | Network | bridge `vmbr0` (quello delle altre VM) |
+**A — Dall'interfaccia web di Proxmox**
 
+1. Scarica l'immagine **Debian 12 «netinst»** da debian.org e caricala: *local → ISO Images → Upload*.
+2. **Create VM**: nome `inventoryone`, l'ISO di Debian, spunta *Qemu Agent*, disco 20 GB, 2 core, 2048 MB, rete `vmbr0`.
 3. Avvia la VM, apri la **Console** e installa Debian (*Install*, non grafica). Crea un utente normale. Alla scelta del software lascia spuntati solo **SSH server** e **standard system utilities**.
-4. A installazione finita entra con il tuo utente e prepara la macchina:
+4. Entra con il tuo utente e prepara la macchina:
    ```bash
    su -
-   apt update && apt install -y sudo git qemu-guest-agent
+   apt update && apt install -y sudo git
    usermod -aG sudo NOME_UTENTE
    exit
    ```
-   Esci e rientra (`exit`, poi di nuovo il login) perché il gruppo `sudo` abbia effetto. Se durante l'installazione di Debian non hai impostato la password di root, il tuo utente ha già `sudo`: in quel caso basta `sudo apt update && sudo apt install -y git qemu-guest-agent`.
+   Esci e rientra perché il gruppo `sudo` abbia effetto. (Se non hai impostato la password di root durante l'installazione, il tuo utente ha già `sudo`: basta `sudo apt update && sudo apt install -y git`.)
+
+**B — Dalla shell di Proxmox** (più veloce; richiede Proxmox 7.2 o successivo)
+
+Sulla shell del nodo Proxmox (non dentro una VM). Controlla il nome dello spazio dischi con `pvesm status` (qui `local-lvm`) e che il numero 9100 sia libero con `qm list`; cambia password, IP e gateway con i tuoi.
+```bash
+wget -P /root https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
+qm create 9100 --name inventoryone --memory 2048 --cores 2 --cpu host \
+  --net0 virtio,bridge=vmbr0 --scsihw virtio-scsi-pci --ostype l26 --serial0 socket --vga serial0
+qm set 9100 --scsi0 local-lvm:0,import-from=/root/debian-12-genericcloud-amd64.qcow2 \
+  --ide2 local-lvm:cloudinit --boot order=scsi0
+qm resize 9100 scsi0 20G
+qm set 9100 --ciuser admin --cipassword 'SCEGLI-UNA-PASSWORD' \
+  --ipconfig0 ip=192.168.1.50/24,gw=192.168.1.1 --nameserver 192.168.1.1
+qm start 9100
+qm terminal 9100
+```
+L'ultimo comando apre la console della VM (per uscirne: Ctrl+O): premi Invio, accedi con `admin` e la password scelta, poi `sudo apt update && sudo apt install -y git`.
 
 ### 2. Dai alla VM un indirizzo che non cambia
 
 ```bash
 hostname -I
 ```
-mostra l'indirizzo attuale. **Fissalo**: con una prenotazione DHCP sul router, oppure con un IP statico. Se cambia, il sito non si apre più.
+mostra l'indirizzo attuale. **Fissalo** (con il modo B lo è già): con una prenotazione DHCP sul router, oppure con un IP statico. Se cambia, il sito non si apre più.
 
 Scegli ora come aprirai il sito, perché **l'indirizzo finisce dentro i codici QR delle etichette**: cambiandolo, le etichette già stampate non funzionano più.
 - **Con un nome** (consigliato), per esempio `inventario.lan`: crea il record nel DNS del router o dell'azienda, che punti all'IP della VM. In alternativa, su ogni PC, aggiungi nel file `hosts` la riga `192.168.1.50  inventario.lan`.
@@ -132,19 +143,19 @@ sudo ./scripts/setup.sh
 | Copia giornaliera | `s`, ora `02:30` |
 | Procedo? | `s` |
 
-Lo script mostra un riepilogo e chiede conferma; poi installa Docker se manca, scrive il file `.env` con password casuali, apre le porte 80 e 443 se c'è il firewall `ufw`, avvia i servizi e aspetta che rispondano (la prima volta qualche minuto). Alla fine stampa **indirizzo, email e password: annotali**.
+Lo script mostra un riepilogo e chiede conferma. Poi, in pochi minuti:
+- installa **PostgreSQL**, **Caddy** e **Python** dai pacchetti del sistema;
+- copia l'applicazione in `/opt/inventoryone` e crea il database (raggiungibile solo dalla macchina stessa);
+- scrive la configurazione in `/etc/inventoryone/inventoryone.env`, con password casuali;
+- attiva il servizio `inventoryone` (riparte da solo a ogni avvio) e l'HTTPS con Caddy;
+- apre le porte 80 e 443 se c'è il firewall `ufw` e pianifica la copia giornaliera.
 
-Si può rilanciare quando vuoi: se trova già una configurazione chiede se tenerla o rifarla (i dati restano).
-*Senza domande*, per automatizzare: `sudo ./scripts/install-vm.sh --host inventario.lan --admin-email tu@azienda.it [--demo]`.
+Alla fine stampa **indirizzo, email e password: annotali**. La password generata non viene salvata da nessuna parte.
 
 ### 5. Primo accesso
 
 1. Dal PC apri `https://NOME-O-IP`.
-2. **Avviso sul certificato** (solo con la scelta «rete interna»): è normale, il certificato è emesso dalla VM stessa. Per ora *Avanzate → Procedi*. Per toglierlo per sempre, installa il certificato radice sui dispositivi:
-   ```bash
-   sudo docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
-   ```
-   Il file `root.crt` compare nella cartella: portalo sui dispositivi (per esempio con `scp`).
+2. **Avviso sul certificato** (solo con la scelta «rete interna»): è normale, il certificato è emesso dalla VM stessa. Per ora *Avanzate → Procedi*. Per toglierlo per sempre, installa sui dispositivi il certificato radice: l'installazione lo ha copiato nel file `InventoryOne/inventoryone-root.crt` (portalo sul PC, per esempio con `scp`).
    - *Windows:* doppio clic sul file → *Installa certificato* → *Computer locale* → *Autorità di certificazione radice attendibili*.
    - *macOS:* aprilo con *Accesso Portachiavi* e impostalo su *Fidati sempre*.
    - *iPhone:* aprilo, installa il profilo da *Impostazioni → Generali → VPN e gestione dispositivo*, poi attivalo in *Generali → Info → Impostazioni certificati attendibili*.
@@ -159,37 +170,49 @@ Si può rilanciare quando vuoi: se trova già una configurazione chiede se tener
 
 Se avevi caricato i clienti di esempio e vuoi ripartire da zero (**cancella tutti i dati**):
 ```bash
-sudo docker compose down -v
+sudo systemctl stop inventoryone
+sudo -u postgres dropdb inventoryone
+sudo rm /etc/inventoryone/inventoryone.env
 sudo ./scripts/setup.sh
 ```
-Scegli **2** (rifai la configurazione) e rispondi `n` ai clienti di esempio.
+e rispondi `n` ai clienti di esempio.
 
 ## Manutenzione
 
-Tutti i comandi si danno nella cartella `InventoryOne`, con `sudo` davanti (Docker richiede i permessi di amministratore).
-
 | Cosa | Comando |
 |---|---|
-| Vedere se funziona | `sudo docker compose ps` (tre servizi: `db`, `app`, `caddy`) |
-| Leggere i messaggi | `sudo docker compose logs --tail 50 app` |
-| Aggiornare | `git pull`, poi `sudo ./scripts/setup.sh` e scegli **1** (il database si aggiorna da solo) |
-| Copia di sicurezza ora | `sudo ./scripts/backup.sh` → file in `backups/` (si tengono le ultime 14) |
-| Ripristinare | `sudo ./scripts/restore.sh backups/inventario-AAAA-MM-GG.sql.gz` |
-| Password persa | `sudo ./scripts/create-admin.sh reset-password utente@azienda.it` |
-| Nuovo amministratore | `sudo ./scripts/create-admin.sh create-admin nuovo@azienda.it` |
-| Fermare / riavviare | `sudo docker compose down` · `sudo docker compose up -d` (i dati restano) |
+| Vedere se funziona | `sudo systemctl status inventoryone` (e `caddy`, `postgresql`) |
+| Leggere i messaggi | `sudo journalctl -u inventoryone -n 50` |
+| Riavviare | `sudo systemctl restart inventoryone` |
+| Aggiornare | nella cartella `InventoryOne`: `git pull`, poi `sudo ./scripts/setup.sh` e scegli **1** (dati e configurazione restano, il database si aggiorna da solo) |
+| Cambiare indirizzo, certificato o orario del backup | `sudo ./scripts/setup.sh` e scegli **2** |
+| Copia di sicurezza ora | `sudo /opt/inventoryone/scripts/backup.sh` → file in `/var/backups/inventoryone/` (si tengono le ultime 14) |
+| Ripristinare | `sudo /opt/inventoryone/scripts/restore.sh /var/backups/inventoryone/inventoryone-AAAA-MM-GG.sql.gz` |
+| Password persa | `sudo /opt/inventoryone/scripts/create-admin.sh reset-password utente@azienda.it` |
+| Nuovo amministratore | `sudo /opt/inventoryone/scripts/create-admin.sh create-admin nuovo@azienda.it` |
 
-Consigli: prima di un aggiornamento fai uno **snapshot della VM** da Proxmox; pianifica anche il backup della VM (*Datacenter → Backup*) e copia ogni tanto la cartella `backups/` fuori dalla VM. Dopo un riavvio della VM i servizi ripartono da soli.
+**Dove sta ogni cosa**
+
+| Percorso | Contenuto |
+|---|---|
+| `/opt/inventoryone/` | l'applicazione (`backend/`), il suo ambiente Python (`venv/`) e gli script |
+| `/etc/inventoryone/inventoryone.env` | configurazione (indirizzo, password del database, chiave delle sessioni) |
+| `/etc/caddy/Caddyfile` | configurazione dell'HTTPS |
+| `/var/backups/inventoryone/` | copie di sicurezza |
+| database `inventoryone` in PostgreSQL | tutti i dati |
+
+Consigli: prima di un aggiornamento fai uno **snapshot della VM** da Proxmox; pianifica anche il backup della VM (*Datacenter → Backup*) e copia ogni tanto le copie di sicurezza fuori dalla VM.
 
 ### Se qualcosa non va
 
 | Sintomo | Cosa controllare |
 |---|---|
-| Il sito non si apre | `sudo docker compose ps`: devono esserci tre servizi attivi. Dal PC, `ping` verso la VM. Con un nome, prova prima con l'IP: se così funziona, il problema è il DNS |
+| Il sito non si apre | `sudo systemctl status inventoryone caddy postgresql`: devono essere tutti *active*. Dal PC, `ping` verso la VM. Con un nome, prova prima con l'IP: se così funziona, il problema è il DNS |
 | «Connessione non sicura» | È il certificato interno: vedi *Primo accesso*, punto 2 |
-| L'accesso non riesce dopo aver cambiato indirizzo | Correggi `SITE_ADDRESS` e `PUBLIC_URL` nel file `.env`, poi `sudo docker compose up -d` |
+| Hai cambiato indirizzo alla VM | `sudo ./scripts/setup.sh`, scegli **2** e indica il nuovo indirizzo |
 | «Troppi tentativi» | Dopo 5 password sbagliate l'accesso si blocca per 5 minuti |
-| Il servizio non parte | `sudo docker compose logs app` e guarda le ultime righe |
+| Il servizio non parte | `sudo journalctl -u inventoryone -n 50` e guarda le ultime righe |
+| L'HTTPS non risponde | `sudo journalctl -u caddy -n 50` |
 | L'accesso funziona solo in HTTPS | È voluto: in HTTP il browser non conserva la sessione |
 
 ## Browser e dispositivi
@@ -216,7 +239,7 @@ Quando vuoi, mi dai questi dati e lo aggiungo: gli utenti locali restano come ac
 - Sessione in cookie `HttpOnly`, `SameSite=Lax`, `Secure`; protezione CSRF su ogni modifica; cambio password o disattivazione chiudono le sessioni aperte.
 - Ruoli controllati dal server, non solo dall'interfaccia; intestazioni di sicurezza e `frame-ancestors 'none'`.
 - Registro delle modifiche per ogni scrittura; storico degli stati degli asset.
-- Il database non è raggiungibile dall'esterno (nessuna porta pubblicata): solo Caddy (80/443) è esposto. L'applicazione gira con un utente senza privilegi.
+- Dall'esterno risponde solo Caddy (porte 80 e 443): il database e l'applicazione ascoltano solo sulla macchina stessa. Il servizio gira con un utente senza privilegi, che non può modificare né il sistema né il proprio codice.
 - I file Excel esportati contengono solo testo: un valore che inizia con `=` non diventa una formula.
 - **Limiti noti:** la password `1111` del *Catalogo asset* è solo un blocco dell'interfaccia, non una protezione dei dati; la CSP consente script inline perché la pagina li usa; il limite dei tentativi di accesso è in memoria, per questo gira un solo processo (sufficiente per un uso interno).
 
@@ -226,7 +249,7 @@ Quando vuoi, mi dai questi dati e lo aggiungo: gli utenti locali restano come ac
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q                                                # 20 test su SQLite
+pytest -q                                                # 21 test su SQLite
 DATABASE_URL=postgresql://utente:pwd@host/db pytest -q   # gli stessi su PostgreSQL (database vuoto)
 DEV_MODE=1 AUTO_CREATE_TABLES=1 SEED_DEMO=1 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-Password-1 \
   uvicorn app.main:app --reload --port 8765                # http://localhost:8765
@@ -238,7 +261,7 @@ node tests/e2e/e2e.js                         # Chromium con Playwright: PC, tel
 python tests/browsers/cross_browser.py firefox  # Firefox vero (Selenium Grid su :4444)
 python tests/browsers/cross_browser.py webkit   # WebKit, il motore di Safari (WebKitWebDriver + Xvfb)
 ```
-Documentazione interattiva delle API: imposta `ENABLE_DOCS=1` nel `.env` e apri `/api/docs`.
+Documentazione interattiva delle API: imposta `ENABLE_DOCS=1` in `/etc/inventoryone/inventoryone.env`, riavvia il servizio e apri `/api/docs`.
 
 Nuova migrazione dopo aver cambiato `models.py`: `alembic revision --autogenerate -m "descrizione"` (dalla cartella `backend`, con `DATABASE_URL` che punta a un database aggiornato all'ultima versione).
 
@@ -250,7 +273,6 @@ backend/alembic/    migrazioni del database
 backend/tests/      test automatici del server
 tests/e2e/          prove dell'interfaccia con Chromium (Playwright)
 tests/browsers/     prove con Firefox e WebKit (Selenium)
-deploy/             avvio del container e configurazione di Caddy
-scripts/            installazione guidata e automatica, backup, ripristino, gestione amministratori
-docker-compose.yml  db + app + caddy
+deploy/             servizio di sistema (systemd) e modello di configurazione di Caddy
+scripts/            installazione guidata, backup, ripristino, gestione amministratori
 ```

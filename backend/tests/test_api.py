@@ -250,3 +250,16 @@ def test_client_can_be_edited(admin):
     assert admin.patch("/api/clients/EDT001", {"link_sp": "javascript:alert(1)"}).status_code == 422
     assert admin.patch("/api/clients/EDT001", {"technician": "Nessuno"}).status_code == 422
     assert admin.delete("/api/clients/EDT001").status_code == 204
+
+
+def test_cli_creates_admin_without_prompt(admin, monkeypatch):
+    # l'installazione guidata passa la password in una variabile d'ambiente, senza chiederla da tastiera
+    from app import cli
+    monkeypatch.setenv("INVENTORYONE_NEW_PASSWORD", "Da-Installazione-1")
+    assert cli.main(["cli", "create-admin", "installato@example.com"]) == 0
+    assert cli.main(["cli", "create-admin", "installato@example.com"]) == 1          # esiste già: non lo tocca
+    a = Api(TestClient(app))
+    assert a.login("installato@example.com", "Da-Installazione-1").status_code == 200
+    monkeypatch.setenv("INVENTORYONE_NEW_PASSWORD", "debole")
+    with pytest.raises(SystemExit):
+        cli.main(["cli", "create-admin", "altro@example.com"])

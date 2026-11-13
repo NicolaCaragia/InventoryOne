@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
-# Ripristina il database da una copia:  ./scripts/restore.sh backups/inventario-2026-11-06.sql.gz
+# Ripristina il database da una copia:
+#   sudo /opt/inventoryone/scripts/restore.sh /var/backups/inventoryone/inventoryone-2026-11-06.sql.gz
 # ATTENZIONE: sostituisce tutti i dati attuali.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+[ "$(id -u)" -eq 0 ] || { echo "Esegui come root (sudo)."; exit 1; }
 [ $# -eq 1 ] && [ -f "$1" ] || { echo "Uso: $0 FILE.sql.gz"; exit 1; }
-read -r -p "Questo sostituisce i dati attuali con $1. Scrivi SI per continuare: " ok
+FILE="$(readlink -f "$1")"
+read -r -p "Questo sostituisce i dati attuali con $FILE. Scrivi SI per continuare: " ok
 [ "$ok" = "SI" ] || { echo "Annullato."; exit 1; }
-docker compose stop app
-gunzip -c "$1" | docker compose exec -T db psql -U inventario -d inventario -v ON_ERROR_STOP=1
-docker compose start app
-echo "Ripristino completato."
+systemctl stop inventoryone
+cd /
+if gunzip -c "$FILE" | runuser -u postgres -- psql -q -d inventoryone -v ON_ERROR_STOP=1 >/dev/null; then
+  systemctl start inventoryone
+  echo "Ripristino completato."
+else
+  systemctl start inventoryone
+  echo "Ripristino NON riuscito: i messaggi qui sopra spiegano il motivo." >&2
+  exit 1
+fi

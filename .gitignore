@@ -19,3 +19,6 @@ node_modules/
 
 # interfaccia React compilata (solo sul ramo react-pwa)
 backend/app/web/
+
+# certificato radice copiato dall'installazione
+inventoryone-root.crt

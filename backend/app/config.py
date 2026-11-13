@@ -1,4 +1,4 @@
-"""Configurazione letta dalle variabili d'ambiente (vedi .env.example)."""
+"""Configurazione letta dalle variabili d'ambiente (in produzione: /etc/inventoryone/inventoryone.env, scritto da scripts/setup.sh)."""
 import os
 
 
