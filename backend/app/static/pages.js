@@ -34,7 +34,7 @@
     'Tecnici': 'Techniker', 'Aggiungi tecnico': 'Techniker hinzufügen', 'Esci': 'Abmelden', 'Cambia password': 'Passwort ändern', 'Password attuale': 'Aktuelles Passwort', 'Nuova password': 'Neues Passwort',
     'Salva': 'Speichern',
   });
-  const ROLE = {admin: 'Amministratore', tecnico: 'Tecnico', lettura: 'Sola lettura'};
+  const ROLE = {tecnico: 'Tecnico', admin: 'Amministratore'};
 
   const css = document.createElement('style');
   css.textContent = `
@@ -97,57 +97,80 @@
 
   // ===================================================================
   //  PAGINA UTENTI E REGISTRO (solo amministratori)
+  //  Un utente è un tecnico oppure un amministratore: non esiste un elenco di tecnici a parte.
   // ===================================================================
-  const us = {users: [], techs: [], audit: [], init: false, lang: null};
+  D({'Clienti': 'Kunden', 'Stato': 'Status', 'Disattivato': 'Deaktiviert', 'Senza accesso': 'Ohne Zugang', 'Modifica': 'Bearbeiten', 'Elimina': 'Löschen', 'Conferma eliminazione': 'Löschen bestätigen',
+    'Modifica utente': 'Benutzer bearbeiten', 'Nuova password (lascia vuoto per non cambiarla)': 'Neues Passwort (leer lassen, um es nicht zu ändern)', 'Può accedere': 'Kann sich anmelden',
+    'Nome e cognome': 'Vor- und Nachname', 'Mai': 'Nie'});
+  const us = {users: [], audit: [], init: false, lang: null, pending: null};
   const pageUs = document.getElementById('pagina-utenti');
+  const roleSelect = (value) => { const el = h('select', null, ...Object.keys(ROLE).map((r) => h('option', {value: r, text: T(ROLE[r])}))); el.value = value; return el; };
   const loadUsers = async () => {
-    try {
-      [us.users, us.techs, us.audit] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/technicians'), api('GET', '/api/audit?limit=200')]);
-    } catch (e) { us.users = []; }
-    dash.draw('us_rows'); dash.draw('us_techs'); dash.draw('us_audit');
+    try { [us.users, us.audit] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/audit?limit=200')]); } catch (e) { us.users = []; }
+    dash.draw('us_rows'); dash.draw('us_audit');
+  };
+  // dopo una modifica agli utenti cambiano anche i nomi mostrati sui clienti e gli elenchi dei tecnici
+  const usersChanged = async () => { await loadUsers(); await I.reload(); };
+  const editUser = (u) => {
+    const name = h('input', {maxlength: 120, value: u.name, autocomplete: 'off'}), email = h('input', {type: 'email', maxlength: 200, value: u.email, autocomplete: 'off'});
+    const role = roleSelect(u.role), active = h('input', {type: 'checkbox', checked: u.active, style: 'width:18px;height:18px'});
+    const pw = h('input', {type: 'password', autocomplete: 'new-password'});
+    const err = h('p', {class: 'us-err', role: 'alert'});
+    const lab = (t, el, wide) => h('label', {class: wide ? 'wide' : ''}, h('span', {text: t}), el);
+    const body = h('div', null, h('div', {class: 'as-form'}, lab(T('Nome e cognome') + ' *', name), lab(T('Email') + ' *', email), lab(T('Ruolo'), role),
+      h('label', {style: 'display:flex;align-items:center;gap:8px;align-self:end;min-height:34px'}, active, h('span', {style: 'display:inline;margin:0;color:var(--color-fg);font-size:var(--cds-font-size-body)', text: T('Può accedere')})),
+      lab(T('Nuova password (lascia vuoto per non cambiarla)'), pw, true)), err);
+    const dlg = modal(T('Modifica utente') + ' · ' + u.name, body, true);
+    const save = h('button', {type: 'button', class: 'inv-btn as-primary', text: T('Salva'), onclick: async () => {
+      err.textContent = ''; save.disabled = true;
+      const data = {name: name.value, email: email.value, role: role.value, active: active.checked};
+      if (pw.value) data.password = pw.value;
+      try { await api('PATCH', '/api/users/' + u.id, data); dlg.close(); await usersChanged(); } catch (e) { err.textContent = msg(e); save.disabled = false; }
+    }});
+    dlg.querySelector('.inv-modal-box').append(h('div', {class: 'af-btns'}, save, h('button', {type: 'button', class: 'inv-btn', text: T('Annulla'), onclick: () => dlg.close()})));
+    name.focus();
   };
   const buildUsersPage = () => {
-    const email = h('input', {type: 'email', autocomplete: 'off'}), name = h('input', {autocomplete: 'off'}), pw = h('input', {type: 'password', autocomplete: 'new-password'});
-    const role = h('select', null, ...Object.keys(ROLE).map((r) => h('option', {value: r, text: T(ROLE[r])})));
-    role.value = 'tecnico';
+    const email = h('input', {type: 'email', autocomplete: 'off'}), name = h('input', {autocomplete: 'off', maxlength: 120}), pw = h('input', {type: 'password', autocomplete: 'new-password'});
+    const role = roleSelect('tecnico');
     const err = h('p', {class: 'us-err', role: 'alert'});
     const lab = (t, el) => h('label', null, h('span', {class: 'inv-muted', style: 'display:block;font-size:var(--cds-font-size-caption)', text: t}), el);
     const create = h('section', {class: 'inv-card'}, h('h2', null, bi('Nuovo utente', 'Neuer Benutzer')),
-      h('div', {class: 'us-form'}, lab(T('Email'), email), lab(T('Nome'), name), lab(T('Ruolo'), role), lab(T('Password'), pw),
+      h('p', {class: 'inv-note'}, bi('Un utente è un tecnico oppure un amministratore. Il tecnico modifica solo i clienti assegnati a lui; l\'amministratore gestisce utenti e clienti.', 'Ein Benutzer ist Techniker oder Administrator. Der Techniker bearbeitet nur die ihm zugewiesenen Kunden; der Administrator verwaltet Benutzer und Kunden.')),
+      h('div', {class: 'us-form'}, lab(T('Nome e cognome') + ' *', name), lab(T('Email') + ' *', email), lab(T('Ruolo'), role), lab(T('Password') + ' *', pw),
         h('button', {type: 'button', class: 'inv-btn as-primary', text: T('Crea utente'), onclick: async () => {
           err.textContent = '';
-          try { await api('POST', '/api/users', {email: email.value, name: name.value, role: role.value, password: pw.value}); email.value = name.value = pw.value = ''; await loadUsers(); }
+          try { await api('POST', '/api/users', {email: email.value, name: name.value, role: role.value, password: pw.value}); email.value = name.value = pw.value = ''; await usersChanged(); }
           catch (e) { err.textContent = msg(e); }
         }})), err);
-    const tn = h('input', {maxlength: 120, autocomplete: 'off'}), terr = h('p', {class: 'us-err', role: 'alert'});
-    const techs = h('section', {class: 'inv-card'}, h('h2', null, bi('Tecnici', 'Techniker')), h('p', {class: 'inv-note'}, bi('Persone a cui si assegnano i clienti (non serve che abbiano un accesso).', 'Personen, denen Kunden zugewiesen werden (ein Zugang ist nicht nötig).')),
-      h('div', {class: 'inv-navowners', 'data-draw': 'us_techs', style: 'margin-bottom:8px'}),
-      h('div', {class: 'us-form'}, lab(T('Nome'), tn), h('button', {type: 'button', class: 'inv-btn', text: T('Aggiungi tecnico'), onclick: async () => {
-        terr.textContent = '';
-        try { await api('POST', '/api/technicians', {name: tn.value}); tn.value = ''; await loadUsers(); await I.reload(); } catch (e) { terr.textContent = msg(e); }
-      }})), terr);
     const th = (t) => h('th', {text: t});
     const users = h('section', {class: 'inv-card inv-list'}, h('div', {class: 'inv-head'}, h('h2', null, bi('Utenti', 'Benutzer'))),
-      h('div', {class: 'inv-scroll', style: 'max-height:none'}, h('table', null, h('thead', null, h('tr', null, th(T('Email')), th(T('Nome')), th(T('Ruolo')), th(T('Attivo')), th(T('Ultimo accesso')), th(''))), h('tbody', {'data-draw': 'us_rows'}))));
+      h('p', {class: 'us-err', 'data-draw': 'us_err', role: 'alert'}),
+      h('div', {class: 'inv-scroll', style: 'max-height:none'}, h('table', {class: 'us-table'}, h('thead', null, h('tr', null, th(T('Nome')), th(T('Email')), th(T('Ruolo')), th(T('Clienti')), th(T('Stato')), th(T('Ultimo accesso')), th(''))), h('tbody', {'data-draw': 'us_rows'}))));
     const audit = h('section', {class: 'inv-card inv-list'}, h('div', {class: 'inv-head'}, h('h2', null, bi('Registro delle modifiche', 'Änderungsprotokoll'))),
       h('div', {class: 'inv-scroll'}, h('table', null, h('thead', null, h('tr', null, th(T('Quando')), th(T('Utente')), th(T('Azione')), th(T('Elemento')), th(T('Dettaglio')))), h('tbody', {'data-draw': 'us_audit'}))));
-    pageUs.replaceChildren(h('div', {class: 'inv-top'}, h('h1', null, bi('Utenti e registro', 'Benutzer und Protokoll'))), users, create, techs, audit);
+    pageUs.replaceChildren(h('div', {class: 'inv-top'}, h('h1', null, bi('Utenti e registro', 'Benutzer und Protokoll'))), users, create, audit);
     us.lang = lang();
-    ['us_rows', 'us_techs', 'us_audit'].forEach((n) => dash.draw(n));
+    ['us_rows', 'us_audit', 'us_err'].forEach((n) => dash.draw(n));
   };
+  dash.draw('us_err', (el) => { el.textContent = us.err || ''; });
   dash.draw('us_rows', (tb) => {
     tb.replaceChildren(...us.users.map((u) => {
-      const role = h('select', {disabled: u.provider !== 'local' && false}, ...Object.keys(ROLE).map((r) => h('option', {value: r, text: T(ROLE[r])})));
-      role.value = u.role;
-      const act = h('input', {type: 'checkbox', checked: u.active, 'aria-label': T('Attivo')});
-      const patch = async (body, back) => { try { await api('PATCH', '/api/users/' + u.id, body); await loadUsers(); } catch (e) { alert(msg(e)); back && back(); } };
-      role.addEventListener('change', () => patch({role: role.value}, () => { role.value = u.role; }));
-      act.addEventListener('change', () => patch({active: act.checked}, () => { act.checked = u.active; }));
-      return h('tr', null, h('td', {text: u.email}), h('td', {text: u.name}), h('td', null, role), h('td', null, act), h('td', {class: 'inv-muted', text: fmtDT(u.lastLogin)}),
-        h('td', null, h('button', {type: 'button', class: 'inv-btn', text: T('Reimposta password'), onclick: () => changePassword(u.id)})));
+      const state = !u.active ? T('Disattivato') : (u.hasPassword ? T('Attivo') : T('Senza accesso'));
+      const armed = us.pending === u.id;
+      const del = h('button', {type: 'button', class: 'inv-rowbtn' + (armed ? ' danger confirm' : ' danger'), text: armed ? T('Conferma eliminazione') : T('Elimina'), onclick: async () => {
+        us.err = '';
+        if (us.pending !== u.id) { us.pending = u.id; dash.draw('us_rows'); setTimeout(() => { if (us.pending === u.id) { us.pending = null; dash.draw('us_rows'); } }, 4000); return; }
+        us.pending = null;
+        try { await api('DELETE', '/api/users/' + u.id); await usersChanged(); } catch (e) { us.err = u.name + ': ' + msg(e); dash.draw('us_rows'); }
+        dash.draw('us_err');
+      }});
+      const isMe = u.id === me().id;
+      return h('tr', {'data-user': u.email}, h('td', {text: u.name}), h('td', {class: 'inv-muted', text: u.email}), h('td', {text: T(ROLE[u.role] || u.role)}), h('td', {class: 'inv-num', text: fmtInt(u.clients)}),
+        h('td', {class: u.active && u.hasPassword ? '' : 'inv-muted', text: state}), h('td', {class: 'inv-muted', text: u.lastLogin ? fmtDT(u.lastLogin) : T('Mai')}),
+        h('td', {class: 'col-act', style: 'white-space:nowrap'}, h('button', {type: 'button', class: 'inv-rowbtn', text: T('Modifica'), onclick: () => editUser(u)}), isMe ? null : ' ', isMe ? null : del));
     }));
   });
-  dash.draw('us_techs', (el) => { el.replaceChildren(...us.techs.map((t) => h('span', {class: 'as-badge', text: t.name, style: 'margin:0 6px 6px 0'}))); });
   dash.draw('us_audit', (tb) => {
     tb.replaceChildren(...us.audit.map((r) => h('tr', null, h('td', {class: 'inv-muted', text: fmtDT(r.at)}), h('td', {text: r.user}), h('td', {text: r.action}), h('td', {text: r.entity + ' ' + r.id}), h('td', {class: 'inv-muted', text: r.detail}))));
   });
@@ -166,6 +189,7 @@
     const names = [...new Set(I.store.technicians.map((t) => t.name).concat(c.collega ? [c.collega] : []))].sort((a, b) => a.localeCompare(b));
     const tech = h('select', null, ...names.map((n) => h('option', {value: n, text: n})));
     tech.value = c.collega;
+    tech.disabled = !isAdmin();   // solo l'amministratore assegna il cliente a un altro tecnico
     const mk = (v) => h('input', {type: 'url', inputmode: 'url', maxlength: 300, value: v || '', placeholder: 'https://', autocomplete: 'off'});
     const mon = mk(c.link_mon), sp = mk(c.link_sp), pw = mk(c.link_pw);
     const err = h('p', {class: 'us-err', role: 'alert'});
@@ -178,7 +202,7 @@
       if (!name.value.trim()) { err.textContent = T('Il nome è obbligatorio.'); return; }
       save.disabled = true;
       try {
-        const r = await api('PATCH', '/api/clients/' + encodeURIComponent(c.code), {name: name.value, technician: tech.value, link_mon: mon.value.trim(), link_sp: sp.value.trim(), link_pw: pw.value.trim()});
+        const r = await api('PATCH', '/api/clients/' + encodeURIComponent(c.code), Object.assign({name: name.value, link_mon: mon.value.trim(), link_sp: sp.value.trim(), link_pw: pw.value.trim()}, isAdmin() ? {technician: tech.value} : {}));
         dlg.close();
         if (r.client !== c.client) dash.setParams({client: r.client});   // il nome fa parte dell'indirizzo della pagina
         await I.reload();

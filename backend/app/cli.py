@@ -3,7 +3,7 @@ import getpass
 import os
 import sys
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .db import SessionLocal
 from .models import User
@@ -31,6 +31,18 @@ def _ask_password() -> str:
         return p
 
 
+def free_name(db, email: str) -> str:
+    """Un nome non ancora usato per il nuovo amministratore (poi si cambia dalla pagina Utenti)."""
+    base = "Admin"
+    if not db.scalar(select(User.id).where(func.lower(User.name) == base.lower())):
+        return base
+    base = email.split("@")[0][:100]
+    name, n = base, 2
+    while db.scalar(select(User.id).where(func.lower(User.name) == name.lower())):
+        name, n = f"{base} {n}", n + 1
+    return name
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__)
@@ -42,7 +54,7 @@ def main(argv: list[str]) -> int:
             if db.scalar(select(User).where(User.email == email)):
                 print("Utente già esistente (usa reset-password).")
                 return 1
-            db.add(User(email=email, name="Admin", role="admin", password_hash=hash_password(_ask_password())))
+            db.add(User(email=email, name=free_name(db, email), role="admin", password_hash=hash_password(_ask_password())))
             db.commit()
             print("Amministratore creato.")
         elif cmd == "reset-password" and len(argv) == 3:

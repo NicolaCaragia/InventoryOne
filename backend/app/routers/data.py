@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..common import VENDORS, clean, clean_url, get_client, host_row, install_row, num_id, parse_ilo
 from ..db import get_db
-from ..deps import audit, current_user, writer
-from ..models import Activity, Client, Host, Installation, Technician, User
+from ..deps import admin, audit, current_user, own, writer
+from ..models import Activity, Client, Host, Installation, User
 
 router = APIRouter(prefix="/api", tags=["dati"])
 
@@ -28,7 +28,7 @@ def ds_hosts(_: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 def _client_out(c: Client) -> dict:
-    return {"code": c.code, "name": c.name, "client": c.full, "collega": c.technician.name if c.technician else "", "status": c.status,
+    return {"code": c.code, "name": c.name, "client": c.full, "collega": c.technician.name if c.technician else "", "technician_id": c.technician_id, "status": c.status,
             "link_mon": c.link_mon, "link_sp": c.link_sp, "link_pw": c.link_pw}
 
 
@@ -46,15 +46,21 @@ class ClientIn(BaseModel):
     link_pw: str = ""
 
 
+def _tech(db: Session, name: str) -> User:
+    """L'utente (attivo) a cui assegnare un cliente, cercato per nome."""
+    t = db.scalar(select(User).where(func.lower(User.name) == str(name or "").strip().lower(), User.active.is_(True)))
+    if not t:
+        raise HTTPException(422, "Tecnico non valido")
+    return t
+
+
 @router.post("/clients", status_code=201)
-def create_client(b: ClientIn, me: User = Depends(writer), db: Session = Depends(get_db)):
+def create_client(b: ClientIn, me: User = Depends(admin), db: Session = Depends(get_db)):
     code = clean(b.code, 12, "codice")
     if not re.fullmatch(r"[A-Za-z0-9]{3,12}", code):
         raise HTTPException(422, "Il codice cliente deve avere da 3 a 12 caratteri, solo lettere e numeri")
     name = clean(b.name, 80, "nome").upper()
-    t = db.scalar(select(Technician).where(Technician.name == b.technician.strip()))
-    if not t:
-        raise HTTPException(422, "Tecnico non valido")
+    t = _tech(db, b.technician)
     if db.scalar(select(Client).where(func.lower(Client.code) == code.lower())):
         raise HTTPException(409, "Esiste già un cliente con questo codice")
     c = Client(code=code, name=name, technician=t, link_mon=clean_url(b.link_mon, "monitoraggio"), link_sp=clean_url(b.link_sp, "SharePoint"), link_pw=clean_url(b.link_pw, "password"))
@@ -76,13 +82,15 @@ class ClientPatch(BaseModel):
 @router.patch("/clients/{ref}")
 def patch_client(ref: str, b: ClientPatch, me: User = Depends(writer), db: Session = Depends(get_db)):
     c = get_client(db, ref)
+    own(me, c)
     if b.name is not None:
         c.name = clean(b.name, 80, "nome").upper()
     if b.technician is not None:
-        t = db.scalar(select(Technician).where(Technician.name == b.technician.strip()))
-        if not t:
-            raise HTTPException(422, "Tecnico non valido")
-        c.technician = t
+        t = _tech(db, b.technician)
+        if t.id != c.technician_id:
+            if me.role != "admin":
+                raise HTTPException(403, "Solo un amministratore può assegnare il cliente a un altro tecnico")
+            c.technician = t
     for f, label in (("link_mon", "monitoraggio"), ("link_sp", "SharePoint"), ("link_pw", "password")):
         v = getattr(b, f)
         if v is not None:
@@ -108,7 +116,7 @@ def _delete(db: Session, me: User, obj, entity: str, ident, label: str) -> None:
 
 
 @router.post("/clients/{ref}/{action}")
-def client_action(ref: str, action: str, me: User = Depends(writer), db: Session = Depends(get_db)):
+def client_action(ref: str, action: str, me: User = Depends(admin), db: Session = Depends(get_db)):
     if action not in ("dismiss", "restore"):
         raise HTTPException(404, "Azione sconosciuta")
     c = get_client(db, ref)
@@ -118,7 +126,7 @@ def client_action(ref: str, action: str, me: User = Depends(writer), db: Session
 
 
 @router.delete("/clients/{ref}", status_code=204)
-def client_delete(ref: str, me: User = Depends(writer), db: Session = Depends(get_db)):
+def client_delete(ref: str, me: User = Depends(admin), db: Session = Depends(get_db)):
     c = db.scalar(select(Client).where(Client.code == ref.split("-")[0]))
     if not c:
         raise HTTPException(404, "Cliente non trovato")
@@ -170,6 +178,7 @@ def _dup(db: Session, i_client: int, vendor: str, server: str, product: str, ski
 @router.post("/installations", status_code=201)
 def create_install(b: InstallIn, me: User = Depends(writer), db: Session = Depends(get_db)):
     c = get_client(db, b.client)
+    own(me, c)
     if b.vendor not in VENDORS:
         raise HTTPException(422, "Vendor non valido")
     if b.tipo not in ("HW", "VM"):
@@ -189,6 +198,7 @@ def create_install(b: InstallIn, me: User = Depends(writer), db: Session = Depen
 @router.patch("/installations/{raw}")
 def patch_install(raw: str, b: InstallPatch, me: User = Depends(writer), db: Session = Depends(get_db)):
     i = _inst(db, raw)
+    own(me, i.client)
     server = clean(b.server, 60, "server") if b.server is not None else i.server
     product = clean(b.product, 80, "prodotto") if b.product is not None else i.product
     if b.tipo is not None:
@@ -212,6 +222,7 @@ def install_action(raw: str, action: str, me: User = Depends(writer), db: Sessio
     if action not in ("dismiss", "restore"):
         raise HTTPException(404, "Azione sconosciuta")
     i = _inst(db, raw)
+    own(me, i.client)
     _status(db, me, i, "installation", i.id, action)
     db.commit()
     return install_row(i)
@@ -220,6 +231,7 @@ def install_action(raw: str, action: str, me: User = Depends(writer), db: Sessio
 @router.delete("/installations/{raw}", status_code=204)
 def install_delete(raw: str, me: User = Depends(writer), db: Session = Depends(get_db)):
     i = _inst(db, raw)
+    own(me, i.client)
     _delete(db, me, i, "installation", i.id, f"{i.client.full} · {i.vendor} {i.server}")
     db.commit()
 
@@ -246,6 +258,7 @@ def _host(db: Session, raw: str) -> Host:
 @router.post("/hosts", status_code=201)
 def create_host(b: HostIn, me: User = Depends(writer), db: Session = Depends(get_db)):
     c = get_client(db, b.client)
+    own(me, c)
     name = clean(b.host, 30, "host")
     gen, rel = parse_ilo(b.ilo)
     if db.scalar(select(Host.id).where(Host.client_id == c.id, func.lower(Host.name) == name.lower())):
@@ -261,6 +274,7 @@ def create_host(b: HostIn, me: User = Depends(writer), db: Session = Depends(get
 @router.patch("/hosts/{raw}")
 def patch_host(raw: str, b: HostPatch, me: User = Depends(writer), db: Session = Depends(get_db)):
     h = _host(db, raw)
+    own(me, h.client)
     if b.host is not None:
         name = clean(b.host, 30, "host")
         if db.scalar(select(Host.id).where(Host.client_id == h.client_id, func.lower(Host.name) == name.lower(), Host.id != h.id)):
@@ -278,6 +292,7 @@ def host_action(raw: str, action: str, me: User = Depends(writer), db: Session =
     if action not in ("dismiss", "restore"):
         raise HTTPException(404, "Azione sconosciuta")
     h = _host(db, raw)
+    own(me, h.client)
     _status(db, me, h, "host", h.id, action)
     db.commit()
     return host_row(h)
@@ -286,6 +301,7 @@ def host_action(raw: str, action: str, me: User = Depends(writer), db: Session =
 @router.delete("/hosts/{raw}", status_code=204)
 def host_delete(raw: str, me: User = Depends(writer), db: Session = Depends(get_db)):
     h = _host(db, raw)
+    own(me, h.client)
     _delete(db, me, h, "host", h.id, f"{h.client.full} · {h.name}")
     db.commit()
 
@@ -315,6 +331,7 @@ def list_activities(client: str, _: User = Depends(current_user), db: Session = 
 @router.post("/activities", status_code=201)
 def create_activity(b: ActivityIn, me: User = Depends(writer), db: Session = Depends(get_db)):
     c = get_client(db, b.client)
+    own(me, c)
     day = clean(b.date, 10, "data")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         raise HTTPException(422, "Data non valida (AAAA-MM-GG)")

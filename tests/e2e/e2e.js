@@ -48,7 +48,7 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   console.log('Dati del cliente (nome, tecnico, collegamenti)');
   await page.click('.inv-editclient');
   const ed = page.locator('dialog.as-dlg[open]');
-  await ed.locator('input').nth(0).fill('Test Rinominato'); await ed.locator('select').selectOption({ index: 2 });
+  await ed.locator('input').nth(0).fill('Test Rinominato'); await ed.locator('select').selectOption('Chiara Fontana');
   await ed.locator('input[type=url]').nth(0).fill('non-un-indirizzo'); await ed.locator('button:has-text("Salva")').click(); await page.waitForTimeout(400);
   check('collegamento non valido: spiegazione del server', /http/.test(await ed.locator('.us-err').innerText()), await ed.locator('.us-err').innerText());
   await ed.locator('input[type=url]').nth(0).fill('https://monitor.example.com/999001'); await ed.locator('input[type=url]').nth(1).fill('https://sharepoint.example.com/999001');
@@ -57,7 +57,7 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   const links = await page.locator('[data-draw="d_links"] a').evaluateAll((a) => a.map((x) => x.href));
   check('collegamenti attivi (monitoraggio e SharePoint), password ancora vuoto', links.length === 2 && links[0] === 'https://monitor.example.com/999001' && (await page.locator('[data-draw="d_links"] .off').count()) === 1, links);
   const tech = await txt('[data-draw="d_tech"]');
-  check('tecnico cambiato', !/Non assegnato/.test(tech) && tech.length > 8, tech);
+  check('tecnico cambiato', /Chiara Fontana/.test(tech), tech);
 
   console.log('Installazioni, host, attività');
   await page.click('.inv-addinst[data-add="Palo Alto"]');
@@ -101,10 +101,33 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   console.log('Menu, utenti, lingua');
   check('nel menu non ci sono più Asset e Catalogo', (await page.locator('[data-nav="assets"], [data-nav="catalogo"]').count()) === 0 && (await page.locator('.inv-nav:first-child .inv-navitem').count()) === 3);
   await page.click('[data-nav="utenti"]'); await page.waitForSelector('tbody[data-draw="us_audit"] tr');
+  check('un solo elenco di utenti: non c\'è più la sezione «Tecnici» a parte', (await page.locator('#pagina-utenti h2').allInnerTexts()).join('|') === 'Utenti|Nuovo utente|Registro delle modifiche', await page.locator('#pagina-utenti h2').allInnerTexts());
   const f = page.locator('#pagina-utenti .us-form').first();
-  await f.locator('input').nth(0).fill('lettore@example.com'); await f.locator('input').nth(1).fill('Lettore'); await f.locator('select').selectOption('lettura'); await f.locator('input').nth(2).fill('Password-Valida-1'); await f.locator('button').click();
-  await page.waitForFunction(() => document.querySelectorAll('tbody[data-draw="us_rows"] tr').length >= 2);
-  check('utente di sola lettura creato', true);
+  const newUser = async (name, email, role) => { await f.locator('input').nth(0).fill(name); await f.locator('input').nth(1).fill(email); await f.locator('select').selectOption(role); await f.locator('input').nth(2).fill('Password-Valida-1'); await f.locator('button').click(); await page.waitForSelector(`tbody[data-draw="us_rows"] tr[data-user="${email}"]`); };
+  check('ruoli disponibili: solo Tecnico e Amministratore', (await f.locator('select option').allInnerTexts()).join('|') === 'Tecnico|Amministratore');
+  await newUser('Mario Verdi', 'mario@example.com', 'tecnico'); await newUser('Da Eliminare', 'elimina@example.com', 'tecnico');
+  check('nuovo tecnico creato', /Mario Verdi.*Tecnico/.test(await txt('tr[data-user="mario@example.com"]')));
+  // modifica: nome ed email
+  await page.click('tr[data-user="elimina@example.com"] .inv-rowbtn:has-text("Modifica")');
+  const ud = page.locator('dialog.as-dlg[open]'); await ud.locator('input').nth(0).fill('Tecnico Rinominato'); await ud.locator('button:has-text("Salva")').click();
+  await page.waitForSelector('tr[data-user="elimina@example.com"] >> text=Tecnico Rinominato');
+  check('tecnico modificato', true);
+  // eliminazione in due passaggi
+  await page.click('tr[data-user="elimina@example.com"] .inv-rowbtn.danger'); await page.click('tr[data-user="elimina@example.com"] .inv-rowbtn.danger.confirm');
+  await page.waitForSelector('tr[data-user="elimina@example.com"]', { state: 'detached' });
+  check('tecnico eliminato', true);
+  // un tecnico con clienti non si elimina: prima vanno riassegnati
+  await page.click('tr[data-user="andrea.greco@example.com"] .inv-rowbtn.danger'); await page.click('tr[data-user="andrea.greco@example.com"] .inv-rowbtn.danger.confirm'); await page.waitForTimeout(500);
+  check('tecnico con clienti: spiega che vanno riassegnati', /clienti assegnati/.test(await txt('[data-draw="us_err"]')), await txt('[data-draw="us_err"]'));
+  check('non puoi eliminare te stesso (nessun pulsante)', (await page.locator('tr[data-user="admin@example.com"] .inv-rowbtn.danger').count()) === 0);
+  // l'amministratore assegna un cliente al nuovo tecnico dal dettaglio del cliente
+  await page.goto(BASE + '/?page=clienti&client=301377-STUDIO+COMMERCIALISTI+RIZZO&view=detail&edit=1'); await page.waitForSelector('#d-host');
+  await page.click('.inv-editclient'); const cd = page.locator('dialog.as-dlg[open]');
+  check('l\'amministratore può scegliere il tecnico', await cd.locator('select').isEnabled());
+  await cd.locator('select').selectOption('Mario Verdi'); await cd.locator('button:has-text("Salva")').click(); await page.waitForSelector('dialog.as-dlg', { state: 'detached' });
+  await page.waitForFunction(() => /Mario Verdi/.test(document.querySelector('[data-draw="d_tech"]').textContent));
+  check('cliente assegnato a Mario Verdi', true);
+  await page.click('#dettaglio .inv-editbtn'); await page.click('[data-nav="utenti"]'); await page.waitForSelector('tbody[data-draw="us_rows"] tr');
   await page.click('.inv-lang button[data-lang="de"]'); await page.waitForTimeout(300);
   check('tedesco', /Benutzer und Protokoll/.test(await txt('#pagina-utenti h1')));
   await page.click('.inv-lang button[data-lang="it"]');
@@ -129,13 +152,34 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   const mb = await m.evaluate(() => { const r = document.getElementById('instform').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom), innerWidth, innerHeight]; });
   check('popup dentro lo schermo', mb[0] >= 0 && mb[1] <= mb[4] && mb[2] >= 0 && mb[3] <= mb[5], mb);
 
-  console.log('Sola lettura');
-  const rc = await browser.newContext({ viewport: { width: 1400, height: 900 } }); const r = await rc.newPage(); watch(r, 'lettore'); await login(r, 'lettore@example.com', 'Password-Valida-1');
-  check('menu amministrazione nascosto', await r.evaluate(() => document.getElementById('nav-admin').hidden));
+  console.log('Tecnico: modifica solo i suoi clienti');
+  const rc = await browser.newContext({ viewport: { width: 1400, height: 900 } }); const r = await rc.newPage(); watch(r, 'tecnico'); await login(r, 'mario@example.com', 'Password-Valida-1');
+  const rt = async (sel) => ((await r.locator(sel).first().innerText()) || '').replace(/\s+/g, ' ');
+  check('menu «Utenti e registro» nascosto', await r.evaluate(() => document.getElementById('nav-admin').hidden));
+  await r.goto(BASE + '/?page=clienti'); await r.waitForSelector('.inv-clients tbody tr');
+  check('elenco clienti: niente «Aggiungi cliente» né «Abilita Modifica»', !(await r.locator('.inv-addcl').isVisible()) && !(await r.locator('#clienti .inv-editbtn').isVisible()));
   await r.goto(BASE + '/?page=clienti&client=301245-BERTOLI+MECCANICA&view=detail'); await r.waitForSelector('#d-windowsserver tbody tr');
-  check('nessun pulsante di modifica', !(await r.locator('#dettaglio .inv-editbtn').isVisible()) && !(await r.locator('.inv-editclient').isVisible()));
-  const st = await r.evaluate(async () => { const c = (document.cookie.match(/csrf=([^;]+)/) || [])[1]; const x = await fetch('/api/clients/301245', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(c) }, body: JSON.stringify({ name: 'x' }) }); return x.status; });
-  check('anche chiamando il server direttamente: rifiutato (403)', st === 403, st);
+  check('cliente di un altro: si legge ma non si modifica', !(await r.locator('#dettaglio .inv-editbtn').isVisible()) && !(await r.locator('#d-attivita .inv-act-add').isVisible()));
+  await r.goto(BASE + '/?page=clienti&client=301245-BERTOLI+MECCANICA&view=detail&edit=1'); await r.waitForSelector('#d-windowsserver tbody tr'); await r.waitForTimeout(300);
+  check('nemmeno forzando la modifica dall\'indirizzo', !(await r.evaluate(() => document.getElementById('dettaglio').classList.contains('edit-on'))) && !(await r.locator('.inv-addinst').first().isVisible()));
+  const st = await r.evaluate(async () => { const c = decodeURIComponent((document.cookie.match(/csrf=([^;]+)/) || [])[1]); const h = { 'Content-Type': 'application/json', 'X-CSRF-Token': c };
+    const a = await fetch('/api/clients/301245', { method: 'PATCH', headers: h, body: JSON.stringify({ name: 'x' }) });
+    const b = await fetch('/api/installations', { method: 'POST', headers: h, body: JSON.stringify({ client: '301245', vendor: 'Fortinet', product: 'x', version: '1', server: 'S' }) });
+    const c2 = await fetch('/api/clients', { method: 'POST', headers: h, body: JSON.stringify({ code: 'ZZZ999', name: 'x', technician: 'Mario Verdi' }) }); return [a.status, b.status, c2.status]; });
+  check('anche chiamando il server direttamente: rifiutato (403)', st.join() === '403,403,403', st);
+  // il suo cliente
+  await r.goto(BASE + '/?page=clienti&client=301377-STUDIO+COMMERCIALISTI+RIZZO&view=detail'); await r.waitForSelector('#d-host');
+  check('il suo cliente: «Abilita Modifica» c\'è', await r.locator('#dettaglio .inv-editbtn').isVisible());
+  await r.click('#dettaglio .inv-editbtn'); await r.click('.inv-addinst[data-add="Veeam"]');
+  await r.fill('.if-server', 'VBR-MARIO'); await r.fill('.if-product', 'Backup & Replication'); await r.fill('.if-version', '12.3.0'); await r.click('.if-save');
+  await r.waitForSelector('#d-veeam tbody tr:has-text("VBR-MARIO")');
+  check('sul suo cliente aggiunge un\'installazione', true);
+  await r.click('.inv-editclient'); const md = r.locator('dialog.as-dlg[open]');
+  check('può cambiare i dati del suo cliente ma non il tecnico assegnato', !(await md.locator('select').isEnabled()) && (await md.locator('input').first().isEnabled()));
+  await md.locator('input[type=url]').nth(0).fill('https://monitor.example.com/301377'); await md.locator('button:has-text("Salva")').click(); await r.waitForSelector('dialog.as-dlg', { state: 'detached' });
+  await r.waitForSelector('[data-draw="d_links"] a[href="https://monitor.example.com/301377"]');
+  check('collegamento salvato dal tecnico', true);
+  check('barra utente: «Mario Verdi · Tecnico»', /Mario Verdi · Tecnico/.test(await rt('[data-draw="userbar"]')), await rt('[data-draw="userbar"]'));
 
   check('nessun errore in console', errors.length === 0, errors.slice(0, 5));
   await browser.close();

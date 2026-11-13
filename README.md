@@ -10,7 +10,7 @@ Si usa dal browser, dal PC e dal telefono. I dati stanno in un database PostgreS
 
 - **Sapere subito dove intervenire.** «Quali clienti hanno ancora FortiOS 7.0?» — due clic dalla Panoramica, oppure un filtro nella Panoramica dettagliata, ed esporti l'elenco in Excel.
 - **Avere la scheda di ogni cliente.** Firewall, hypervisor (ESXi, Proxmox, Hyper-V), server Windows, Veeam, Citrix, host fisici con la versione di iLO; i collegamenti a monitoraggio, SharePoint e password; il registro delle ultime attività.
-- **Lavorare in più persone.** Ogni cliente ha un tecnico assegnato; tre ruoli (Amministratore, Tecnico, Sola lettura); ogni modifica finisce in un registro con chi l'ha fatta e quando.
+- **Lavorare in più persone.** Ogni utente è un tecnico o un amministratore; ogni cliente ha un tecnico assegnato, che è l'unico (con gli amministratori) a poterlo modificare; ogni modifica finisce in un registro con chi l'ha fatta e quando.
 - **Non perdere nulla.** Ciò che non serve più si *dismette* (sparisce dalle viste ma si può ripristinare) prima di poterlo eliminare; copia di sicurezza automatica ogni notte.
 
 Vendor gestiti: Fortinet, Palo Alto, SonicWall, Citrix, Windows Server, Veeam, Broadcom ESXi, Proxmox, Hyper-V e HPE iLO. Interfaccia in italiano e tedesco.
@@ -40,15 +40,16 @@ Le immagini mostrano dati di esempio (clienti e nomi inventati).
 | Panoramica | Grafici per vendor e versione, widget «Host installati» |
 | Panoramica dettagliata | Filtri per tecnico, cliente, vendor, versione, tipo; export Excel |
 | Clienti | Dettaglio cliente con installazioni, host, attività e collegamenti (monitoraggio, SharePoint, password); modifica dei dati, dismissione, eliminazione |
-| Utenti e registro | (solo amministratori) utenti, ruoli, tecnici, registro di chi ha fatto cosa |
+| Utenti e registro | (solo amministratori) creare, modificare ed eliminare gli utenti; registro di chi ha fatto cosa |
 
 **Ruoli**
 
 | Ruolo | Può |
 |---|---|
-| Amministratore | Tutto, compresi utenti, ruoli e registro delle modifiche |
-| Tecnico | Leggere e modificare clienti, installazioni, host e attività |
-| Sola lettura | Solo consultare |
+| Amministratore | Tutto: creare, modificare ed eliminare gli utenti; creare, dismettere ed eliminare i clienti; assegnare ogni cliente a un tecnico (o cambiarlo); modificare qualsiasi cliente; leggere il registro |
+| Tecnico | Consultare tutto. Modificare **solo i clienti assegnati a lui**: dati del cliente, installazioni, host e attività. Non può cambiare il tecnico assegnato |
+
+Non c'è un elenco separato dei «tecnici»: i tecnici sono gli utenti. Un cliente si può assegnare a qualsiasi utente attivo, anche a un amministratore. Un utente che ha ancora clienti assegnati non si può eliminare: prima vanno assegnati a qualcun altro.
 
 **Dismettere ed eliminare**: clienti, installazioni e host non si cancellano subito. Prima si *dismettono* (spariscono dalle viste, ma in modalità modifica si possono ripristinare); solo ciò che è dismesso si può eliminare, con una conferma.
 
@@ -153,9 +154,9 @@ Alla fine stampa **indirizzo, email e password: annotali**. La password generata
 
 ### 6. Primi passi
 
-1. **Utenti e registro → Tecnici**: aggiungi i colleghi a cui assegnare i clienti (non serve che abbiano un accesso).
-2. **Utenti e registro → Nuovo utente**: crea gli accessi (*Amministratore*, *Tecnico* o *Sola lettura*).
-3. **Clienti → Aggiungi cliente**. Poi apri il cliente, premi **Abilita Modifica** e aggiungi host, installazioni (il «+» di ogni vendor) e attività. Con **Modifica dati cliente** imposti nome, tecnico e i collegamenti a monitoraggio, SharePoint e password.
+1. **Utenti e registro → Nuovo utente**: crea i colleghi, ognuno come *Tecnico* o *Amministratore*, con nome, email e password.
+2. **Clienti → Aggiungi cliente** (solo amministratori) e scegli il tecnico a cui assegnarlo.
+3. Apri il cliente, premi **Abilita Modifica** e aggiungi host, installazioni (il «+» di ogni vendor) e attività: lo può fare un amministratore o il tecnico a cui il cliente è assegnato. Con **Modifica dati cliente** imposti nome e collegamenti a monitoraggio, SharePoint e password; il tecnico assegnato lo cambia solo un amministratore.
 
 Se avevi caricato i clienti di esempio e vuoi ripartire da zero (**cancella tutti i dati**):
 ```bash
@@ -215,7 +216,7 @@ Il servizio parte **vuoto**. L'importazione da Excel/CSV non c'è ancora: è il 
 ## Accesso con Office 365 / Active Directory (prossimo passo)
 
 L'accesso è già separato dal resto: la tabella `users` ha i campi `auth_provider` (`local`, poi `entra` o `ldap`) e `external_id`, e il ruolo resta gestito qui. Per attivarlo servono:
-- **Microsoft Entra ID (Office 365):** in Azure una *registrazione app* con URI di reindirizzamento `https://inventario.lan/api/auth/oidc/callback`, più *tenant ID*, *client ID* e *client secret*. Si aggiunge il flusso OpenID Connect e gli utenti vengono creati al primo accesso con ruolo «Sola lettura» (poi un amministratore li promuove).
+- **Microsoft Entra ID (Office 365):** in Azure una *registrazione app* con URI di reindirizzamento `https://inventario.lan/api/auth/oidc/callback`, più *tenant ID*, *client ID* e *client secret*. Si aggiunge il flusso OpenID Connect e gli utenti vengono creati al primo accesso con ruolo «Tecnico» e nessun cliente assegnato, quindi senza poter modificare nulla finché un amministratore non assegna loro dei clienti.
 - **Active Directory locale:** indirizzo del controller di dominio, utente di servizio per la ricerca e gruppi AD da associare ai ruoli (LDAPS).
 
 Quando vuoi, mi dai questi dati e lo aggiungo: gli utenti locali restano come accesso di emergenza.
@@ -235,7 +236,7 @@ Quando vuoi, mi dai questi dati e lo aggiungo: gli utenti locali restano come ac
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q                                                # 16 test su SQLite
+pytest -q                                                # 19 test su SQLite
 DATABASE_URL=postgresql://utente:pwd@host/db pytest -q   # gli stessi su PostgreSQL (database vuoto)
 DEV_MODE=1 AUTO_CREATE_TABLES=1 SEED_DEMO=1 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-Password-1 \
   uvicorn app.main:app --reload --port 8765                # http://localhost:8765

@@ -26,6 +26,12 @@ def writer(user: User = Depends(current_user)) -> User:
     return user
 
 
+def own(user: User, client) -> None:
+    """Un tecnico può modificare solo i clienti assegnati a lui; un amministratore tutti."""
+    if user.role != "admin" and client.technician_id != user.id:
+        raise HTTPException(403, "Puoi modificare solo i clienti assegnati a te")
+
+
 def admin(user: User = Depends(current_user)) -> User:
     if user.role != "admin":
         raise HTTPException(403, "Serve il ruolo amministratore")

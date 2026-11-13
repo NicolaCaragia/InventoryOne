@@ -1298,6 +1298,17 @@
 
   // --- Ultime attività: registro modificabile, per cliente (db condiviso) ---
   const act = {client: null, docs: [], loaded: false, unsub: null, db: null, ready: false, canWrite: false, userId: null, saving: false, err: '', showAll: false};
+  // Chi può modificare: l'amministratore tutto; il tecnico solo i clienti assegnati a lui (il server lo controlla comunque).
+  // Fuori dal dettaglio di un cliente (elenco clienti, aggiunta di un cliente) può modificare solo l'amministratore.
+  Object.defineProperty(act, 'canWrite', {configurable: true, set() { /* deciso qui sotto, non impostato da fuori */ }, get() {
+    const st = window.__inv && window.__inv.store, me = st && st.me;
+    if (!me) return false;
+    if (me.isAdmin) return true;
+    const p = dash.params();
+    if (p.page !== 'clienti' || !p.client) return false;
+    const c = st.clients.find((x) => x.client === p.client);
+    return !!c && c.technician_id === me.id;
+  }});
   const actHead = document.querySelector('.inv .inv-act-add');
   const actForm = document.getElementById('actform');
   const qa = (sel) => document.querySelector('.inv ' + sel);
@@ -1459,7 +1470,7 @@
         box.append(plus);
       }
       const t = document.createElement('span');
-      t.textContent = act.canWrite ? T('Nessuna attività registrata') : T('Nessuna attività registrata (solo gli editor possono aggiungerne)');
+      t.textContent = T('Nessuna attività registrata');
       box.append(t);
       el.replaceChildren(box);
       return;

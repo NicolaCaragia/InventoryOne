@@ -6,10 +6,15 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import Activity, Client, Host, Installation, Technician
+from .models import Activity, Client, Host, Installation, User
 from .common import parse_ilo
 
 SEED_DIR = Path(__file__).resolve().parent.parent / "seed"
+
+def tech_email(name: str, domain: str = "example.com") -> str:
+    """nome.cognome@dominio, per i tecnici creati senza un'email vera."""
+    return ".".join(name.lower().split()) + "@" + domain
+
 
 def _load(name: str):
     return json.loads((SEED_DIR / name).read_text(encoding="utf-8"))
@@ -20,12 +25,14 @@ def seed_demo(db: Session) -> dict:
     if db.scalar(select(func.count()).select_from(Client)):
         return {"saltato": True}
     inv, hosts, acts = _load("inventory.json"), _load("hosts.json"), _load("activities.json")
-    techs: dict[str, Technician] = {}
+    techs: dict[str, User] = {}
     clients: dict[str, Client] = {}
     for r in inv:
         t = techs.get(r["collega"])
         if not t:
-            t = techs[r["collega"]] = Technician(name=r["collega"])
+            # i tecnici di esempio sono utenti senza password: non possono accedere finché un amministratore non la imposta
+            t = techs[r["collega"]] = db.scalar(select(User).where(func.lower(User.name) == r["collega"].lower())) or User(
+                email=tech_email(r["collega"]), name=r["collega"], role="tecnico", password_hash=None)
             db.add(t)
         if r["client"] not in clients:
             code, name = r["client"].split("-", 1)

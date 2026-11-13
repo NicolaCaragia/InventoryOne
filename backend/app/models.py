@@ -13,7 +13,7 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-ROLES = ("admin", "tecnico", "lettura")
+ROLES = ("admin", "tecnico")   # un utente è un tecnico oppure un amministratore
 
 
 class User(Base):
@@ -21,7 +21,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120), default="")
-    role: Mapped[str] = mapped_column(String(20), default="lettura")
+    role: Mapped[str] = mapped_column(String(20), default="tecnico")
     password_hash: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)  # vuoto per gli account SSO
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # per il futuro accesso con Office 365 / Active Directory: provider ("local", "entra", "ldap") e identificativo esterno
@@ -32,25 +32,19 @@ class User(Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class Technician(Base):
-    __tablename__ = "technicians"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), unique=True)
-    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
-
-
 class Client(Base):
     __tablename__ = "clients"
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(12), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(80))
-    technician_id: Mapped[Optional[int]] = mapped_column(ForeignKey("technicians.id"), nullable=True)
+    # il tecnico a cui è assegnato il cliente: è un utente (tecnico o amministratore)
+    technician_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     link_mon: Mapped[str] = mapped_column(String(300), default="")
     link_sp: Mapped[str] = mapped_column(String(300), default="")
     link_pw: Mapped[str] = mapped_column(String(300), default="")
     status: Mapped[str] = mapped_column(String(12), default="attivo")  # attivo | dismesso
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    technician: Mapped[Optional[Technician]] = relationship()
+    technician: Mapped[Optional[User]] = relationship()
 
     @property
     def full(self) -> str:
@@ -97,7 +91,7 @@ class Activity(Base):
     desc: Mapped[str] = mapped_column(Text)
     day: Mapped[str] = mapped_column(String(10))  # AAAA-MM-GG
     link: Mapped[str] = mapped_column(String(300), default="")
-    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     client: Mapped[Client] = relationship()
 
