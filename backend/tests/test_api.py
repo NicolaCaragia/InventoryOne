@@ -77,7 +77,10 @@ def test_seed_and_datasets(admin):
     inv = admin.get("/api/datasets/inventory").json()
     hosts = admin.get("/api/datasets/hosts").json()
     clients = admin.get("/api/clients").json()
-    assert len(clients) == 30 and len(inv) > 250 and len(hosts) == 73
+    # un solo cliente dimostrativo, assegnato all'amministratore (nessun utente finto)
+    assert len(clients) == 1 and len(inv) == 30 and len(hosts) == 8
+    assert clients[0]["client"] == "301245-BERTOLI MECCANICA" and clients[0]["collega"] == "Admin"
+    assert {r["vendor"] for r in inv} == {"Fortinet", "Palo Alto", "SonicWall", "Windows Server", "Linux", "Citrix", "Veeam", "Broadcom ESXi", "Proxmox", "Hyper-V"}
     row = inv[0]
     assert {"id", "client", "vendor", "product", "version", "server", "tipo", "host", "runs_on", "cluster", "collega", "link_mon", "dismessa"} <= set(row)
     assert row["id"].startswith("i") and hosts[0]["id"].startswith("h")
@@ -97,6 +100,16 @@ def test_client_lifecycle(admin):
     iid = i.json()["id"]
     assert admin.post("/api/installations", {"client": full, "vendor": "Palo Alto", "product": "PA-440", "version": "11.2.3", "server": "FW-01"}).status_code == 409
     assert admin.post("/api/installations", {"client": full, "vendor": "Altro", "product": "x", "version": "1", "server": "s"}).status_code == 422
+    # il modello serve sempre, tranne per Windows Server; per Linux è la distribuzione
+    assert admin.post("/api/installations", {"client": full, "vendor": "Fortinet", "version": "7.4.5", "server": "FW-09"}).status_code == 422
+    w = admin.post("/api/installations", {"client": full, "vendor": "Windows Server", "version": "2025", "server": "SRV-01", "tipo": "VM"})
+    assert w.status_code == 201 and w.json()["product"] == "Windows Server"
+    assert admin.patch(f"/api/installations/{w.json()['id']}", {"product": "", "version": "2022"}).json()["product"] == "Windows Server"
+    lx = admin.post("/api/installations", {"client": full, "vendor": "Linux", "product": "Debian", "version": "12", "server": "SRV-LNX01", "tipo": "VM"})
+    assert lx.status_code == 201 and lx.json()["vendor"] == "Linux" and lx.json()["product"] == "Debian"
+    for x in (w, lx):
+        admin.post(f"/api/installations/{x.json()['id']}/dismiss")
+        assert admin.delete(f"/api/installations/{x.json()['id']}").status_code == 204
     # modifica
     p = admin.patch(f"/api/installations/{iid}", {"version": "11.2.5", "server": "FW-02"})
     assert p.json()["version"] == "11.2.5" and p.json()["server"] == "FW-02"
@@ -124,7 +137,7 @@ def test_client_lifecycle(admin):
     assert len(admin.get("/api/activities", params={"client": full}).json()) == 1
     # cliente vuoto → si elimina; con dati → prima dismettere
     assert admin.delete("/api/clients/TST001").status_code == 204
-    assert admin.get("/api/clients").json().__len__() == 30
+    assert admin.get("/api/clients").json().__len__() == 1
 
 
 def test_delete_client_with_data_needs_dismiss(admin):
@@ -266,9 +279,9 @@ def test_admin_manages_technicians(admin):
     assert admin.delete("/api/clients/ADM001").status_code == 204
 
 
-def test_demo_technicians_cannot_log_in_until_given_a_password(admin, anon):
+def test_technician_without_password_cannot_log_in_until_given_one(admin, anon):
     u = next(x for x in admin.get("/api/users").json() if x["name"] == "Andrea Greco")
-    assert u["role"] == "tecnico" and u["hasPassword"] is False and u["clients"] >= 1
+    assert u["role"] == "tecnico" and u["hasPassword"] is False
     assert anon.login(u["email"], "qualunque").status_code == 401
     assert admin.patch(f"/api/users/{u['id']}", {"password": "Ora-Posso-Entrare-1"}).status_code == 200
     assert anon.login(u["email"], "Ora-Posso-Entrare-1").status_code == 200

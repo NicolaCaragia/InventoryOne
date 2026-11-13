@@ -9,17 +9,17 @@ Si usa dal browser, dal PC e dal telefono. I dati stanno in un database PostgreS
 ## A cosa serve
 
 - **Sapere subito dove intervenire.** «Quali clienti hanno ancora FortiOS 7.0?» — due clic dalla Panoramica, oppure un filtro nella Panoramica dettagliata, ed esporti l'elenco in Excel.
-- **Avere la scheda di ogni cliente.** Firewall, hypervisor (ESXi, Proxmox, Hyper-V), server Windows, Veeam, Citrix, host fisici con la versione di iLO; i collegamenti a monitoraggio, SharePoint e password; il registro delle ultime attività.
+- **Avere la scheda di ogni cliente.** Firewall, hypervisor (ESXi, Proxmox, Hyper-V), server Windows e Linux, Veeam, Citrix, host fisici con la versione di iLO; i collegamenti a monitoraggio, SharePoint e password; il registro delle ultime attività.
 - **Lavorare in più persone.** Ogni utente è un tecnico o un amministratore; ogni cliente ha un tecnico assegnato, che è l'unico (con gli amministratori) a poterlo modificare; ogni modifica finisce in un registro con chi l'ha fatta e quando.
 - **Non perdere nulla.** Ciò che non serve più si *dismette* (sparisce dalle viste ma si può ripristinare) prima di poterlo eliminare; copia di sicurezza automatica ogni notte.
 
-Vendor gestiti: Fortinet, Palo Alto, SonicWall, Citrix, Windows Server, Veeam, Broadcom ESXi, Proxmox, Hyper-V e HPE iLO. Interfaccia in italiano e tedesco.
+Vendor gestiti: Fortinet, Palo Alto, SonicWall, Windows Server, Linux, Citrix, Veeam, Broadcom ESXi, Proxmox, Hyper-V e HPE iLO. Interfaccia in italiano e tedesco.
 
 **Com'è fatto:** Python · FastAPI · SQLAlchemy · PostgreSQL · Caddy (HTTPS). Si installa **direttamente su una macchina Debian**, come un normale servizio di sistema: niente Docker.
 
 ## Anteprima
 
-Le immagini mostrano dati di esempio (clienti e nomi inventati).
+Le immagini mostrano il cliente di esempio (dati e nomi inventati) che si può caricare durante l'installazione.
 
 **Panoramica**: grafici per vendor e versione, con il numero di host installati.
 ![Panoramica](docs/screenshots/02-panoramica.png)
@@ -27,8 +27,11 @@ Le immagini mostrano dati di esempio (clienti e nomi inventati).
 **Panoramica dettagliata**: filtri per tecnico, cliente, vendor, versione e tipo; numeri ed elenco si aggiornano subito, e si esporta in Excel.
 ![Panoramica dettagliata](docs/screenshots/04-panoramica-dettagliata.png)
 
-**Dettaglio cliente**: versioni per vendor, elenco delle installazioni, host con iLO e ultime attività.
+**Dettaglio cliente**: panoramica delle versioni, elenco delle installazioni (una scheda per ogni tipo presente), host con iLO e ultime attività.
 ![Dettaglio cliente](docs/screenshots/03-cliente.png)
+
+**Aggiungere**: con *Abilita Modifica* compare un solo «+»; si sceglie che cosa aggiungere e si compilano i campi di quel tipo.
+![Aggiungere un'installazione](docs/screenshots/06-aggiungi.png)
 
 **Sul telefono**: menu compatto in alto, pagine a tutta larghezza.
 ![Telefono](docs/screenshots/05-telefono.png)
@@ -39,8 +42,19 @@ Le immagini mostrano dati di esempio (clienti e nomi inventati).
 |---|---|
 | Panoramica | Grafici per vendor e versione, widget «Host installati» |
 | Panoramica dettagliata | Filtri per tecnico, cliente, vendor, versione, tipo; export Excel |
-| Clienti | Dettaglio cliente con installazioni, host, attività e collegamenti (monitoraggio, SharePoint, password); modifica dei dati, dismissione, eliminazione |
+| Clienti | Dettaglio cliente con installazioni, host, attività e collegamenti (monitoraggio, SharePoint, password); modifica dei dati, dismissione, eliminazione. Il numero «Installazioni» conta anche gli host |
 | Utenti e registro | (solo amministratori) creare, modificare ed eliminare gli utenti; registro di chi ha fatto cosa |
+
+**Che cosa si registra**
+
+| Tipo | Vendor | Campi |
+|---|---|---|
+| Firewall | Fortinet, Palo Alto, SonicWall | Nome firewall, tipo (HW/VM), modello, versione |
+| Server | Windows Server | Nome server, tipo, versione (il modello non serve) |
+| Server | Linux | Nome server, tipo, distro, versione |
+| Server | Citrix, Veeam | Nome server, tipo, modello, versione |
+| Hypervisor | Broadcom ESXi, Proxmox, Hyper-V | Nome host, tipo, modello, versione |
+| Host | server fisico | Nome host, generazione e release di iLO |
 
 **Ruoli**
 
@@ -130,7 +144,7 @@ sudo ./scripts/setup.sh
 | Certificato HTTPS | `1` rete interna · `2` se hai un dominio pubblico (Let's Encrypt) |
 | Email dell'amministratore | la tua |
 | Password | **Invio** per farla generare (la vedi alla fine), oppure scrivine una: almeno 10 caratteri con maiuscole, minuscole e un numero |
-| Clienti di esempio | `s` per provare con 30 clienti finti, `n` per partire vuoto |
+| Cliente di esempio | `s` per provare con un cliente finto (assegnato a te), `n` per partire vuoto |
 | Copia giornaliera | `s`, ora `02:30` |
 | Procedo? | `s` |
 
@@ -156,16 +170,16 @@ Alla fine stampa **indirizzo, email e password: annotali**. La password generata
 
 1. **Utenti e registro → Nuovo utente**: crea i colleghi, ognuno come *Tecnico* o *Amministratore*, con nome, email e password.
 2. **Clienti → Aggiungi cliente** (solo amministratori) e scegli il tecnico a cui assegnarlo.
-3. Apri il cliente, premi **Abilita Modifica** e aggiungi host, installazioni (il «+» di ogni vendor) e attività: lo può fare un amministratore o il tecnico a cui il cliente è assegnato. Con **Modifica dati cliente** imposti nome e collegamenti a monitoraggio, SharePoint e password; il tecnico assegnato lo cambia solo un amministratore.
+3. Apri il cliente, premi **Abilita Modifica** e aggiungi host e installazioni con il «+» (scegli il tipo: host, Fortinet, Windows Server, Linux…) e le attività: lo può fare un amministratore o il tecnico a cui il cliente è assegnato. Con **Modifica dati cliente** imposti nome e collegamenti a monitoraggio, SharePoint e password; il tecnico assegnato lo cambia solo un amministratore.
 
-Se avevi caricato i clienti di esempio e vuoi ripartire da zero (**cancella tutti i dati**):
+Il cliente di esempio si toglie dall'elenco *Clienti* (*Abilita Modifica → Dismetti → Elimina*). Per ripartire del tutto da zero (**cancella tutti i dati**):
 ```bash
 sudo systemctl stop inventoryone
 sudo -u postgres dropdb inventoryone
 sudo rm /etc/inventoryone/inventoryone.env
 sudo ./scripts/setup.sh
 ```
-e rispondi `n` ai clienti di esempio.
+e rispondi `n` al cliente di esempio.
 
 ## Manutenzione
 

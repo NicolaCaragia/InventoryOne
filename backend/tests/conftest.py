@@ -36,6 +36,13 @@ class Api:
 @pytest.fixture(scope="session")
 def client_app():
     with TestClient(app) as tc:  # avvia lo startup: tabelle, admin, dati demo
+        # due colleghi di prova senza password (come i tecnici portati dalla vecchia tabella): assegnabili, ma non possono accedere
+        from app.db import SessionLocal
+        from app.models import User
+        with SessionLocal() as db:
+            for name in ("Andrea Greco", "Chiara Fontana"):
+                db.add(User(email=name.lower().replace(" ", ".") + "@example.com", name=name, role="tecnico", password_hash=None))
+            db.commit()
         yield tc
 
 

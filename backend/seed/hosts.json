@@ -1,440 +1,50 @@
 [
-{
-"id": "h0001",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0002",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-02",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0003",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-03",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0004",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-04",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0005",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-05",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0006",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-06",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0007",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-07",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0008",
-"client": "301245-BERTOLI MECCANICA",
-"host": "HOST-08",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0009",
-"client": "301377-STUDIO COMMERCIALISTI RIZZO",
-"host": "HOST-01",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0010",
-"client": "301912-AZIENDA AGRICOLA VALLE VERDE",
-"host": "HOST-01",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0011",
-"client": "301912-AZIENDA AGRICOLA VALLE VERDE",
-"host": "HOST-02",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0012",
-"client": "301912-AZIENDA AGRICOLA VALLE VERDE",
-"host": "HOST-03",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0013",
-"client": "302048-FARMACIA SAN MARCO",
-"host": "HOST-01",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0014",
-"client": "302048-FARMACIA SAN MARCO",
-"host": "HOST-02",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0015",
-"client": "302048-FARMACIA SAN MARCO",
-"host": "HOST-03",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0016",
-"client": "302466-TIPOGRAFIA GALLI",
-"host": "HOST-01",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0017",
-"client": "302731-HOTEL BELVEDERE",
-"host": "HOST-01",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0018",
-"client": "302731-HOTEL BELVEDERE",
-"host": "HOST-02",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0019",
-"client": "302731-HOTEL BELVEDERE",
-"host": "HOST-03",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0020",
-"client": "303105-COSTRUZIONI FERRARI",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0021",
-"client": "303105-COSTRUZIONI FERRARI",
-"host": "HOST-02",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0022",
-"client": "303105-COSTRUZIONI FERRARI",
-"host": "HOST-03",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0023",
-"client": "303105-COSTRUZIONI FERRARI",
-"host": "HOST-04",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0024",
-"client": "303592-STUDIO LEGALE MARINI",
-"host": "HOST-01",
-"ilo": "iLO 5 2.81"
-},
-{
-"id": "h0025",
-"client": "303878-LOGISTICA ADRIATICA",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0026",
-"client": "303878-LOGISTICA ADRIATICA",
-"host": "HOST-02",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0027",
-"client": "303878-LOGISTICA ADRIATICA",
-"host": "HOST-03",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0028",
-"client": "304216-CLINICA SANT'ANNA",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0029",
-"client": "304659-FALEGNAMERIA PIRAS",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0030",
-"client": "304659-FALEGNAMERIA PIRAS",
-"host": "HOST-02",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0031",
-"client": "304659-FALEGNAMERIA PIRAS",
-"host": "HOST-03",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0032",
-"client": "304659-FALEGNAMERIA PIRAS",
-"host": "HOST-04",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0033",
-"client": "305027-CANTINA DEI COLLI",
-"host": "HOST-01",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0034",
-"client": "305027-CANTINA DEI COLLI",
-"host": "HOST-02",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0035",
-"client": "305027-CANTINA DEI COLLI",
-"host": "HOST-03",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0036",
-"client": "305384-IMMOBILIARE PORTA NUOVA",
-"host": "HOST-01",
-"ilo": "iLO 5 2.81"
-},
-{
-"id": "h0037",
-"client": "305384-IMMOBILIARE PORTA NUOVA",
-"host": "HOST-02",
-"ilo": "iLO 5 2.81"
-},
-{
-"id": "h0038",
-"client": "305384-IMMOBILIARE PORTA NUOVA",
-"host": "HOST-03",
-"ilo": "iLO 5 2.81"
-},
-{
-"id": "h0039",
-"client": "305384-IMMOBILIARE PORTA NUOVA",
-"host": "HOST-04",
-"ilo": "iLO 5 2.81"
-},
-{
-"id": "h0040",
-"client": "305790-METALMECCANICA RUSSO",
-"host": "HOST-01",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0041",
-"client": "306143-ASSOCIAZIONE SPORTIVA AQUILA",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0042",
-"client": "306143-ASSOCIAZIONE SPORTIVA AQUILA",
-"host": "HOST-02",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0043",
-"client": "306143-ASSOCIAZIONE SPORTIVA AQUILA",
-"host": "HOST-03",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0044",
-"client": "306572-OTTICA VISION",
-"host": "HOST-01",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0045",
-"client": "306572-OTTICA VISION",
-"host": "HOST-02",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0046",
-"client": "306572-OTTICA VISION",
-"host": "HOST-03",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0047",
-"client": "306918-STUDIO TECNICO BENEDETTI",
-"host": "HOST-01",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0048",
-"client": "306918-STUDIO TECNICO BENEDETTI",
-"host": "HOST-02",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0049",
-"client": "306918-STUDIO TECNICO BENEDETTI",
-"host": "HOST-03",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0050",
-"client": "307265-PASTIFICIO LA TRADIZIONE",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0051",
-"client": "307631-AUTOFFICINA MORETTO",
-"host": "HOST-01",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0052",
-"client": "307631-AUTOFFICINA MORETTO",
-"host": "HOST-02",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0053",
-"client": "307631-AUTOFFICINA MORETTO",
-"host": "HOST-03",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0054",
-"client": "307631-AUTOFFICINA MORETTO",
-"host": "HOST-04",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0055",
-"client": "308094-CONSORZIO TERRE DEL SOLE",
-"host": "HOST-01",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0056",
-"client": "308433-LABORATORIO ANALISI SERRA",
-"host": "HOST-01",
-"ilo": "iLO 5 2.81"
-},
-{
-"id": "h0057",
-"client": "308876-PLASTICA LOMBARDA SRL",
-"host": "HOST-01",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0058",
-"client": "308876-PLASTICA LOMBARDA SRL",
-"host": "HOST-02",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0059",
-"client": "308876-PLASTICA LOMBARDA SRL",
-"host": "HOST-03",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0060",
-"client": "309210-AGENZIA VIAGGI HORIZON",
-"host": "HOST-01",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0061",
-"client": "309557-CALZATURIFICIO ROMANO",
-"host": "HOST-01",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0062",
-"client": "309557-CALZATURIFICIO ROMANO",
-"host": "HOST-02",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0063",
-"client": "309557-CALZATURIFICIO ROMANO",
-"host": "HOST-03",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0064",
-"client": "309983-STUDIO ARCHITETTI FONTI",
-"host": "HOST-01",
-"ilo": "iLO 6 1.64"
-},
-{
-"id": "h0065",
-"client": "310326-ELETTROFORNITURE BIANCHI",
-"host": "HOST-01",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0066",
-"client": "310326-ELETTROFORNITURE BIANCHI",
-"host": "HOST-02",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0067",
-"client": "310326-ELETTROFORNITURE BIANCHI",
-"host": "HOST-03",
-"ilo": "iLO 5 2.96"
-},
-{
-"id": "h0068",
-"client": "310742-CASEIFICIO MONTE ROSA",
-"host": "HOST-01",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0069",
-"client": "310742-CASEIFICIO MONTE ROSA",
-"host": "HOST-02",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0070",
-"client": "310742-CASEIFICIO MONTE ROSA",
-"host": "HOST-03",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0071",
-"client": "311095-SCUOLA PARITARIA SAN LUIGI",
-"host": "HOST-01",
-"ilo": "iLO 6 1.67"
-},
-{
-"id": "h0072",
-"client": "311468-VETRERIA ARTIGIANA CORTI",
-"host": "HOST-01",
-"ilo": "iLO 7 1.12"
-},
-{
-"id": "h0073",
-"client": "311829-COOPERATIVA SOCIALE ARCOBALENO",
-"host": "HOST-01",
-"ilo": "iLO 6 1.67"
-}
+ {
+  "id": "h0001",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-01",
+  "ilo": "iLO 7 1.12"
+ },
+ {
+  "id": "h0002",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-02",
+  "ilo": "iLO 7 1.12"
+ },
+ {
+  "id": "h0003",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-03",
+  "ilo": "iLO 7 1.12"
+ },
+ {
+  "id": "h0004",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-04",
+  "ilo": "iLO 7 1.12"
+ },
+ {
+  "id": "h0005",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-05",
+  "ilo": "iLO 7 1.12"
+ },
+ {
+  "id": "h0006",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-06",
+  "ilo": "iLO 7 1.12"
+ },
+ {
+  "id": "h0007",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-07",
+  "ilo": "iLO 7 1.12"
+ },
+ {
+  "id": "h0008",
+  "client": "301245-BERTOLI MECCANICA",
+  "host": "HOST-08",
+  "ilo": "iLO 7 1.12"
+ }
 ]

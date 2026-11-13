@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from ..common import VENDORS, clean, clean_url, get_client, host_row, install_row, num_id, parse_ilo
+from ..common import FIXED_PRODUCT, VENDORS, clean, clean_url, get_client, host_row, install_row, num_id, parse_ilo
 from ..db import get_db
 from ..deps import admin, audit, current_user, own, writer
 from ..models import Activity, Client, Host, Installation, User
@@ -145,7 +145,7 @@ def client_delete(ref: str, me: User = Depends(admin), db: Session = Depends(get
 class InstallIn(BaseModel):
     client: str
     vendor: str
-    product: str
+    product: str = ""
     version: str
     server: str
     tipo: str = "HW"
@@ -183,7 +183,8 @@ def create_install(b: InstallIn, me: User = Depends(writer), db: Session = Depen
         raise HTTPException(422, "Vendor non valido")
     if b.tipo not in ("HW", "VM"):
         raise HTTPException(422, "Tipo non valido (HW o VM)")
-    server, product, version = clean(b.server, 60, "server"), clean(b.product, 80, "prodotto"), clean(b.version, 60, "versione")
+    server, version = clean(b.server, 60, "nome"), clean(b.version, 60, "versione")
+    product = clean(b.product or FIXED_PRODUCT.get(b.vendor, ""), 80, "modello")
     if _dup(db, c.id, b.vendor, server, product):
         raise HTTPException(409, "Questa installazione esiste già")
     i = Installation(client=c, vendor=b.vendor, product=product, version=version, server=server, tipo=b.tipo,
@@ -199,8 +200,8 @@ def create_install(b: InstallIn, me: User = Depends(writer), db: Session = Depen
 def patch_install(raw: str, b: InstallPatch, me: User = Depends(writer), db: Session = Depends(get_db)):
     i = _inst(db, raw)
     own(me, i.client)
-    server = clean(b.server, 60, "server") if b.server is not None else i.server
-    product = clean(b.product, 80, "prodotto") if b.product is not None else i.product
+    server = clean(b.server, 60, "nome") if b.server is not None else i.server
+    product = clean(b.product or FIXED_PRODUCT.get(i.vendor, ""), 80, "modello") if b.product is not None else i.product
     if b.tipo is not None:
         if b.tipo not in ("HW", "VM"):
             raise HTTPException(422, "Tipo non valido (HW o VM)")

@@ -139,7 +139,7 @@ if [ "$MODE" != update ]; then
 
   step "4/5  Dati iniziali"
   if [ "$MODE" = new ]; then
-    if ask_yn "Carico 30 clienti di esempio per provare? (se no, parti da un archivio vuoto)" n; then SEED_DEMO=1; fi
+    if ask_yn "Carico un cliente di esempio per provare? (se no, parti da un archivio vuoto)" n; then SEED_DEMO=1; fi
   else
     say "I dati presenti restano come sono."
   fi
@@ -163,7 +163,7 @@ if [ "$MODE" != update ]; then
     say "  Amministratore:        $ADMIN_EMAIL"
     [ "$GENERATED" -eq 1 ] && say "  Password:              generata automaticamente" || say "  Password:              quella che hai scritto"
   fi
-  [ "$MODE" = new ] && { [ "$SEED_DEMO" -eq 1 ] && say "  Dati:                  30 clienti di esempio" || say "  Dati:                  archivio vuoto"; }
+  [ "$MODE" = new ] && { [ "$SEED_DEMO" -eq 1 ] && say "  Dati:                  un cliente di esempio" || say "  Dati:                  archivio vuoto"; }
   [ "$BACKUP" = yes ] && say "  Copia giornaliera:     ogni giorno alle $BK_TIME in $BACKUP_DIR" || say "  Copia giornaliera:     no"
   say "  Si installano:         PostgreSQL, Caddy e Python (dai pacchetti del sistema), l'applicazione in $APP_DIR"
   echo
@@ -244,7 +244,7 @@ if [ -n "$ADMIN_EMAIL" ]; then
     warn "Amministratore non creato: $out"; GENERATED=0; ADMIN_PASSWORD=""
   fi
 fi
-if [ "$SEED_DEMO" -eq 1 ]; then app_run "$APP_DIR/venv/bin/python" -m app.cli seed-demo >/dev/null && ok "Clienti di esempio caricati"; fi
+if [ "$SEED_DEMO" -eq 1 ]; then app_run "$APP_DIR/venv/bin/python" -m app.cli seed-demo >/dev/null && ok "Cliente di esempio caricato"; fi
 
 # ---------- servizio ----------
 step "Servizio"

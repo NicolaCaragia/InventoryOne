@@ -265,11 +265,26 @@
   .inv .inv-editbtn[aria-pressed="false"] .e-on { display: none; }
   .inv .inv-editbtn[aria-pressed="true"] .e-off { display: none; }
   .inv .inv-editbtn[aria-pressed="true"], .inv .inv-editbtn[aria-pressed="true"]:hover:not(:disabled) { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); }
-  .inv .inv-vcard .inv-addinst { position: absolute; top: calc(var(--cds-pad-md) - 3px); right: var(--cds-pad-md); width: 26px; height: 26px; padding: 0; line-height: 1; font-size: 18px; display: grid; place-items: center; border-radius: 999px; }
-  .inv #dettaglio:not(.edit-on) .inv-addinst { display: none; }
-  .inv #dettaglio.edit-on #d-elenco .inv-vcard > .inv-note { right: calc(var(--cds-pad-md) + 36px); }
+  /* in modifica: un solo «+» in fondo alle schede (al centro se il cliente è vuoto), che apre la scelta del tipo */
+  .inv .inv-addtile { display: none; min-height: 7rem; border: 1px dashed var(--color-border-line); border-radius: var(--cds-radius); background: none; color: var(--color-fg-muted); cursor: pointer; font: inherit; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .inv .inv-addtile .plus { font-size: 2.2rem; line-height: 1; font-weight: 300; }
+  .inv .inv-addtile:hover, .inv .inv-addtile:focus-visible { color: var(--color-fg); border-color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 4%, transparent); }
+  .inv #dettaglio.edit-on .inv-addtile { display: flex; }
+  .inv #dettaglio.edit-on #d-elenco.is-empty .inv-grid { grid-template-columns: 1fr; }
+  .inv #dettaglio.edit-on #d-elenco.is-empty .inv-addtile { justify-self: center; width: min(100%, 22rem); min-height: 11rem; margin: var(--cds-gap-md) 0; }
+  .inv #dettaglio.edit-on #d-elenco.is-empty .inv-addtile .plus { font-size: 3.4rem; }
+  .inv #d-elenco .inv-noinst { display: none; }
+  .inv #dettaglio:not(.edit-on) #d-elenco.is-empty .inv-noinst { display: block; }
+  .inv .inv-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--cds-gap-sm); }
+  .inv .inv-picktile { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; text-align: left; padding: 10px 12px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); cursor: pointer; font: inherit; }
+  .inv .inv-picktile .inv-logo { grid-row: span 2; }
+  .inv .inv-picktile b { font-weight: 500; }
+  .inv .inv-picktile small { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .inv .inv-picktile:hover, .inv .inv-picktile:focus-visible { border-color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 5%, transparent); }
+  .inv dialog#addpick { width: min(94vw, 44rem); }
   .inv .inv-actform .if-title { margin: 0; font-weight: 500; }
-  .inv .inv-btn.if-save, .inv .inv-btn.if-save:hover:not(:disabled) { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); }
+  .inv .inv-actform label[hidden] { display: none; }
+  .inv .inv-btn.if-save, .inv .inv-btn.if-save:hover:not(:disabled), .inv .inv-btn.hf-save, .inv .inv-btn.hf-save:hover:not(:disabled) { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); }
   .inv .inv-hostcard .inv-hosttable td:first-child { font-weight: 500; }
   .inv .inv-hostcard .inv-scroll { margin-top: var(--cds-gap-xs); }
   .inv #dettaglio.edit-on #d-elenco .inv-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 42rem), 1fr)); }
@@ -341,7 +356,7 @@
   }
 </style>
 <div class="inv" id="inventario">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="inv-lg-fortinet" viewBox="0 0 24 24"><path d="M0 9.785h6.788v4.454H0zm8.666-6.33h6.668v4.453H8.666zm0 12.637h6.668v4.454H8.666zm8.522-6.307H24v4.454h-6.812zM2.792 3.455C1.372 3.814.265 5.404 0 7.425v.506h6.788V3.454zM0 16.091v.554c.24 1.926 1.276 3.466 2.624 3.9h4.188v-4.454zm24-8.184v-.506c-.265-1.998-1.372-3.587-2.792-3.972h-4.02v4.454H24zM21.376 20.57c1.324-.458 2.36-1.974 2.624-3.9v-.554h-6.812v4.454Z"/></symbol><symbol id="inv-lg-paloalto" viewBox="0 0 24 24"><path d="m10.278 15.443 1.705 1.705-3.426 3.426-3.427-3.426 8.592-8.591-1.705-1.705 3.426-3.426 3.427 3.426-8.592 8.591zM0 12.017l3.426 3.426 8.591-8.59-3.426-3.427L0 12.017zm11.983 5.13 3.426 3.427L24 11.983l-3.426-3.426-8.591 8.59z"/></symbol><symbol id="inv-lg-citrix" viewBox="0 0 24 24"><path d="M11.983 0a1.78 1.78 0 0 0-1.78 1.78 1.78 1.78 0 0 0 1.78 1.78 1.78 1.78 0 0 0 1.78-1.78A1.78 1.78 0 0 0 11.983 0zM5.17 5.991a1.026 1.026 0 0 0-1.095 1.027c0 .308.136.616.376.822l6.162 7.086-6.401 7.258a1.084 1.084 0 0 0-.309.787c0 .582.48 1.027 1.062 1.027.342 0 .684-.17.89-.444l6.128-7.19 6.162 7.19c.205.274.547.444.89.444.582.035 1.062-.445 1.062-1.027a1.14 1.14 0 0 0-.309-.787l-6.402-7.258 6.162-7.086c.24-.206.377-.514.377-.822v-.034c0-.582-.513-1.027-1.095-.993-.343 0-.65.171-.856.445l-5.957 7.018L6.06 6.436a1.07 1.07 0 0 0-.855-.445z"/></symbol><symbol id="inv-lg-windows" viewBox="0 0 24 24"><path d="M2 3.5h9.2v8H2zM12.8 3.5H22v8h-9.2zM2 13h9.2v8H2zM12.8 13H22v8h-9.2z" transform="translate(0 -.3)"/></symbol><symbol id="inv-lg-sonicwall" viewBox="0 0 24 24"><path d="M23.678 10.007a.31.31 0 0 0 .016.62.308.308 0 0 0 .306-.308.31.31 0 0 0-.302-.312.31.31 0 0 0-.02 0zm.016.043a.27.27 0 0 1 .27.269.27.27 0 1 1-.27-.27zm-9.503.053l-.614 1.863-.013.04-.013-.04-.624-1.855h-.619l.986 2.74h.508l.618-1.788.013-.037.013.037.619 1.787h.507l.986-2.74h-.603l-.622 1.856-.015.04-.013-.04-.613-1.863zm-5.48.006v2.743h.258V10.11zm-7.823 0a1.315 1.315 0 0 0-.038.002c-.481 0-.85.306-.85.712 0 .41.26.63.898.759.6.12.715.279.715.526 0 .288-.26.49-.631.49a1.228 1.228 0 0 1-.923-.37l-.02-.02v.313a1.477 1.477 0 0 0 .923.31c.524 0 .89-.302.89-.738.005-.393-.257-.614-.872-.738-.619-.127-.739-.288-.739-.541 0-.27.255-.464.608-.464a1.091 1.091 0 0 1 .759.287l.022.018v-.318a1.315 1.315 0 0 0-.742-.227zm4.92.002v2.747h.284v-2.081l1.813 2.08h.063v-2.746h-.272v2.106l-1.828-2.106zm11.672 0l-.642 1.721c-.637.117-1.051.393-.848.943.278.76 1.549 1.218 1.549 1.218s-1.285-.801-.613-1.34c.296-.238.819-.414 1.313-.54l.278.719h.541l-.322-.833c.403-.08.708-.122.708-.122s-.36-.043-.785-.077l-.653-1.69zm2.136 0v2.721h1.554v-.49h-1.034v-2.231zm2.106 0v2.721h1.555v-.49H22.24v-2.231zm-17.953.008a1.344 1.344 0 0 0-.042 0 1.327 1.327 0 0 0-.67.176 1.313 1.313 0 0 0-.491.499 1.377 1.377 0 0 0-.185.69 1.292 1.292 0 0 0 .397.953 1.318 1.318 0 0 0 .971.395 1.351 1.351 0 0 0 1.359-1.356 1.307 1.307 0 0 0-.397-.965 1.344 1.344 0 0 0-.942-.392zm7.3.002a1.381 1.381 0 0 0-.96.392 1.292 1.292 0 0 0-.4.96 1.377 1.377 0 0 0 .33.923 1.353 1.353 0 0 0 1.077.454 1.516 1.516 0 0 0 .65-.136 1.477 1.477 0 0 0 .265-.185v-.338a1.16 1.16 0 0 1-.899.412 1.134 1.134 0 0 1-.823-.325 1.067 1.067 0 0 1-.325-.794 1.097 1.097 0 0 1 .146-.565 1.073 1.073 0 0 1 .41-.402 1.156 1.156 0 0 1 .576-.15 1.196 1.196 0 0 1 .515.12 1.132 1.132 0 0 1 .4.314v-.35a1.477 1.477 0 0 0-.26-.185 1.477 1.477 0 0 0-.66-.145 1.381 1.381 0 0 0-.041 0zm12.661.009a.11.11 0 0 0-.012 0h-.162v.37h.094v-.142h.035l.085.142.11-.002-.103-.153a.103.103 0 0 0 .068-.102.11.11 0 0 0-.115-.113zm-.026.063a.048.048 0 0 1 .046.054c0 .032-.017.048-.054.048h-.046v-.101h.046a.048.048 0 0 1 .008 0zm-19.97.178a1.108 1.108 0 0 1 .006 0 1.093 1.093 0 0 1 .548.153 1.075 1.075 0 0 1 .405.399 1.097 1.097 0 0 1 .143.553 1.12 1.12 0 0 1-.143.564 1.047 1.047 0 0 1-.4.399 1.108 1.108 0 0 1-.553.145 1.087 1.087 0 0 1-1.091-1.095 1.119 1.119 0 0 1 .144-.564 1.108 1.108 0 0 1 .94-.554zm14.015.465l.368.931c-.032 0-.065-.003-.097-.004a7.414 7.414 0 0 0-.622.01h-.018z"/></symbol><symbol id="inv-lg-veeam" viewBox="0 0 24 24"><path d="M6.63 9.842c-1.104 0-2 .945-2 2.101v.108c0 1.322.846 2.038 1.974 2.1.051.007.108.007.16.007.435 0 .794-.115 1.195-.361.04-.023.201-.132.361-.338.132-.166.138-.411 0-.543-.2-.189-.412-.086-.595.074-.292.246-.516.442-1.1.442-.55 0-1.064-.316-1.19-.94 0-.023.01-.045.034-.045H8.16a.473.473 0 0 0 .47-.504c0-1.156-.894-2.1-1.999-2.1zm4.466 0c-1.1 0-1.996.945-1.996 2.101v.108c0 1.322.846 2.038 1.974 2.1.052.007.11.007.16.007.435 0 .795-.115 1.196-.361.04-.023.2-.132.361-.338.132-.166.137-.411 0-.543-.2-.189-.413-.086-.596.074-.292.246-.515.442-1.1.442-.549 0-1.063-.316-1.189-.94-.006-.023.01-.045.028-.045h2.691a.473.473 0 0 0 .47-.504c-.007-1.156-.9-2.1-1.999-2.1zm-6.89.04a.4.4 0 0 0-.344.223l-1.42 3.063c-.034.063-.062.11-.136.11-.075 0-.105-.047-.14-.11l-1.42-3.057a.38.38 0 0 0-.53-.177.428.428 0 0 0-.172.56l1.39 2.828.16.32a.8.8 0 0 0 .712.46.791.791 0 0 0 .709-.46l.16-.32 1.385-2.834a.423.423 0 0 0-.166-.56.376.376 0 0 0-.188-.045zm11.362 0a.762.762 0 0 0-.504.188.808.808 0 0 0-.207.27l-1.59 3.137c0 .005-.007.006-.007.01v.007a.434.434 0 0 0 .03.442c0 .005.005.006.005.01 0 .007.006.005.006.01a.372.372 0 0 0 .516.077s.005 0 .005-.006a.083.083 0 0 0 .024-.017l.015-.018.006-.006a.485.485 0 0 0 .076-.103l.057-.125.332-.7c.006-.017.028-.027.045-.027h1.484c.195 0 .354-.167.354-.379 0-.206-.159-.377-.354-.377h-1.099a.033.033 0 0 1-.03-.046l.08-.172.602-1.207v-.006s0-.006.006-.006c.011-.023.04-.108.098-.125.034-.012.063-.012.086 0 .063.017.084.091.113.148l1.455 3.022a.393.393 0 0 0 .48.195s.006 0 .006-.006l.035-.017c.006 0 .007-.006.012-.006 0 0 .006 0 .006-.006.006 0 .006-.006.012-.006s.01-.004.01-.01c.006 0 .006-.006.011-.006.006-.006.012-.012.018-.012l.017-.017.006-.006a.408.408 0 0 0 .092-.498l-1.598-3.154a.79.79 0 0 0-.709-.45zm3.508 0c-.39 0-.709.332-.709.778v3.018c0 .183.104.354.264.406.263.086.486-.143.486-.412l-.058-2.938a.03.03 0 0 1 .052-.017l1.442 2.93c.137.28.367.449.625.449.257 0 .49-.167.623-.448l1.449-2.935c.01-.029.05-.019.05.016l-.056 2.955c0 .234.177.423.389.412.206-.006.367-.207.367-.43V10.66c.01-.452-.31-.77-.7-.777a.684.684 0 0 0-.61.394c-.361.739-1.426 2.93-1.426 2.936-.006.01-.03.064-.075.064-.04 0-.068-.047-.074-.064-.35-.727-1.047-2.164-1.408-2.908-.143-.287-.38-.422-.63-.422zm-12.45.647c.697 0 1.14.527 1.208 1.145 0 .023-.012.045-.035.045H5.47c-.023-.006-.033-.022-.033-.045.074-.607.49-1.145 1.19-1.145zm4.47 0h.002c.697.001 1.138.527 1.207 1.145 0 .023-.013.045-.035.045H9.94c-.023-.006-.04-.022-.034-.045.075-.606.493-1.144 1.19-1.145z"/></symbol><symbol id="inv-lg-hpe" viewBox="0 0 24 24"><rect x="2.25" y="8" width="19.5" height="8" rx="0.5" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol><symbol id="inv-lg-host" viewBox="0 0 24 24"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15A1.5 1.5 0 0 1 21 4.5v4A1.5 1.5 0 0 1 19.5 10h-15A1.5 1.5 0 0 1 3 8.5zM3 15.5A1.5 1.5 0 0 1 4.5 14h15a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5zM6 6h2v2H6zM6 17h2v2H6z"/></symbol><symbol id="inv-lg-hyperv" viewBox="0 0 24 24"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15A1.5 1.5 0 0 1 21 4.5v4A1.5 1.5 0 0 1 19.5 10h-15A1.5 1.5 0 0 1 3 8.5zM3 15.5A1.5 1.5 0 0 1 4.5 14h15a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5zM6 6h3v2H6zM6 17h3v2H6z"/></symbol><symbol id="inv-lg-proxmox" viewBox="0 0 24 24"><path d="M4.928 1.825c-1.09.553-1.09.64-.07 1.78 5.655 6.295 7.004 7.782 7.107 7.782.139.017 7.971-8.542 8.058-8.801.034-.07-.208-.312-.519-.536-.415-.312-.864-.433-1.712-.467-1.59-.104-2.144.242-4.115 2.455-.899 1.003-1.66 1.833-1.66 1.833-.017 0-.76-.813-1.642-1.798S8.473 2.1 8.127 1.91c-.796-.45-2.421-.484-3.2-.086zM1.297 4.367C.45 4.695 0 5.007 0 5.248c0 .121 1.331 1.678 2.94 3.459 1.625 1.78 2.939 3.268 2.939 3.302 0 .035-1.331 1.522-2.94 3.303C1.314 17.11.017 18.683.035 18.822c.086.467 1.504 1.055 2.541 1.055 1.678-.018 2.058-.312 5.603-4.202 1.78-1.954 3.233-3.614 3.233-3.666 0-.069-1.435-1.694-3.199-3.63-2.3-2.508-3.423-3.632-3.96-3.874-.812-.398-2.126-.467-2.956-.138zm18.467.12c-.502.26-1.764 1.505-3.943 3.891-1.763 1.937-3.199 3.562-3.199 3.631 0 .07 1.453 1.712 3.234 3.666 3.544 3.89 3.925 4.184 5.602 4.202 1.038 0 2.455-.588 2.542-1.055.017-.156-1.28-1.712-2.905-3.493-1.608-1.78-2.94-3.285-2.94-3.32 0-.034 1.332-1.539 2.94-3.32C22.72 6.91 24.017 5.352 24 5.214c-.087-.45-1.366-.968-2.473-1.038-.795-.034-1.21.035-1.763.312zM7.954 16.973c-2.144 2.369-3.908 4.374-3.943 4.46-.034.07.208.312.52.537.414.311.864.432 1.711.467 1.574.103 2.161-.26 4.15-2.508.864-.968 1.608-1.78 1.625-1.78s.761.812 1.643 1.798c2.023 2.248 2.559 2.576 4.132 2.49.848-.035 1.297-.156 1.712-.467.311-.225.553-.467.519-.536-.087-.26-7.92-8.819-8.058-8.801-.069 0-1.867 1.954-4.011 4.34z"/></symbol><symbol id="inv-lg-broadcom" viewBox="0 0 24 24"><path d="M12 0c6.628 0 12 5.372 12 12a12 12 0 0 1-.56 3.63 13.641 13.641 0 0 0-.867-.388c-1.372-.546-2.629-.363-3.888.4 0 0-.459.28-.597.366-.586.37-1.14.717-1.672.717-.508 0-1.007-.135-1.218-1.117-.33-1.533-1.135-5.298-1.486-7.162-.206-1.097-.319-1.688-.436-2.088-.208-.706-.586-1.09-1.124-1.15 0 0-.084-.013-.152-.013-.068 0-.162.014-.162.014-.531.064-.907.447-1.114 1.15-.117.4-.23.99-.436 2.087-.351 1.864-1.156 5.63-1.486 7.162-.21.982-.71 1.117-1.218 1.117-.531 0-1.086-.348-1.672-.717-.138-.086-.597-.366-.597-.366-1.259-.763-2.516-.946-3.888-.4-.301.12-.586.251-.867.387A11.995 11.995 0 0 1 0 12C0 5.372 5.372 0 12 0m8.375 16.976c-.453.152-.855.42-1.256.672-.756.475-1.613 1.014-2.704 1.014-1.614 0-2.749-.964-3.112-2.647C13.023 14.712 12 9.793 12 9.793a496.28 496.28 0 0 1-1.303 6.222c-.362 1.683-1.497 2.647-3.112 2.647-1.09 0-1.946-.539-2.703-1.014-.401-.252-.804-.52-1.256-.672a2.319 2.319 0 0 0-1.414-.01c-.33.097-.644.234-.951.386C3.227 21.292 7.207 24 11.91 24s8.863-2.708 10.83-6.648a5.958 5.958 0 0 0-.95-.386 2.322 2.322 0 0 0-1.415.01"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="inv-lg-fortinet" viewBox="0 0 24 24"><path d="M0 9.785h6.788v4.454H0zm8.666-6.33h6.668v4.453H8.666zm0 12.637h6.668v4.454H8.666zm8.522-6.307H24v4.454h-6.812zM2.792 3.455C1.372 3.814.265 5.404 0 7.425v.506h6.788V3.454zM0 16.091v.554c.24 1.926 1.276 3.466 2.624 3.9h4.188v-4.454zm24-8.184v-.506c-.265-1.998-1.372-3.587-2.792-3.972h-4.02v4.454H24zM21.376 20.57c1.324-.458 2.36-1.974 2.624-3.9v-.554h-6.812v4.454Z"/></symbol><symbol id="inv-lg-paloalto" viewBox="0 0 24 24"><path d="m10.278 15.443 1.705 1.705-3.426 3.426-3.427-3.426 8.592-8.591-1.705-1.705 3.426-3.426 3.427 3.426-8.592 8.591zM0 12.017l3.426 3.426 8.591-8.59-3.426-3.427L0 12.017zm11.983 5.13 3.426 3.427L24 11.983l-3.426-3.426-8.591 8.59z"/></symbol><symbol id="inv-lg-citrix" viewBox="0 0 24 24"><path d="M11.983 0a1.78 1.78 0 0 0-1.78 1.78 1.78 1.78 0 0 0 1.78 1.78 1.78 1.78 0 0 0 1.78-1.78A1.78 1.78 0 0 0 11.983 0zM5.17 5.991a1.026 1.026 0 0 0-1.095 1.027c0 .308.136.616.376.822l6.162 7.086-6.401 7.258a1.084 1.084 0 0 0-.309.787c0 .582.48 1.027 1.062 1.027.342 0 .684-.17.89-.444l6.128-7.19 6.162 7.19c.205.274.547.444.89.444.582.035 1.062-.445 1.062-1.027a1.14 1.14 0 0 0-.309-.787l-6.402-7.258 6.162-7.086c.24-.206.377-.514.377-.822v-.034c0-.582-.513-1.027-1.095-.993-.343 0-.65.171-.856.445l-5.957 7.018L6.06 6.436a1.07 1.07 0 0 0-.855-.445z"/></symbol><symbol id="inv-lg-windows" viewBox="0 0 24 24"><path d="M2 3.5h9.2v8H2zM12.8 3.5H22v8h-9.2zM2 13h9.2v8H2zM12.8 13H22v8h-9.2z" transform="translate(0 -.3)"/></symbol><symbol id="inv-lg-sonicwall" viewBox="0 0 24 24"><path d="M23.678 10.007a.31.31 0 0 0 .016.62.308.308 0 0 0 .306-.308.31.31 0 0 0-.302-.312.31.31 0 0 0-.02 0zm.016.043a.27.27 0 0 1 .27.269.27.27 0 1 1-.27-.27zm-9.503.053l-.614 1.863-.013.04-.013-.04-.624-1.855h-.619l.986 2.74h.508l.618-1.788.013-.037.013.037.619 1.787h.507l.986-2.74h-.603l-.622 1.856-.015.04-.013-.04-.613-1.863zm-5.48.006v2.743h.258V10.11zm-7.823 0a1.315 1.315 0 0 0-.038.002c-.481 0-.85.306-.85.712 0 .41.26.63.898.759.6.12.715.279.715.526 0 .288-.26.49-.631.49a1.228 1.228 0 0 1-.923-.37l-.02-.02v.313a1.477 1.477 0 0 0 .923.31c.524 0 .89-.302.89-.738.005-.393-.257-.614-.872-.738-.619-.127-.739-.288-.739-.541 0-.27.255-.464.608-.464a1.091 1.091 0 0 1 .759.287l.022.018v-.318a1.315 1.315 0 0 0-.742-.227zm4.92.002v2.747h.284v-2.081l1.813 2.08h.063v-2.746h-.272v2.106l-1.828-2.106zm11.672 0l-.642 1.721c-.637.117-1.051.393-.848.943.278.76 1.549 1.218 1.549 1.218s-1.285-.801-.613-1.34c.296-.238.819-.414 1.313-.54l.278.719h.541l-.322-.833c.403-.08.708-.122.708-.122s-.36-.043-.785-.077l-.653-1.69zm2.136 0v2.721h1.554v-.49h-1.034v-2.231zm2.106 0v2.721h1.555v-.49H22.24v-2.231zm-17.953.008a1.344 1.344 0 0 0-.042 0 1.327 1.327 0 0 0-.67.176 1.313 1.313 0 0 0-.491.499 1.377 1.377 0 0 0-.185.69 1.292 1.292 0 0 0 .397.953 1.318 1.318 0 0 0 .971.395 1.351 1.351 0 0 0 1.359-1.356 1.307 1.307 0 0 0-.397-.965 1.344 1.344 0 0 0-.942-.392zm7.3.002a1.381 1.381 0 0 0-.96.392 1.292 1.292 0 0 0-.4.96 1.377 1.377 0 0 0 .33.923 1.353 1.353 0 0 0 1.077.454 1.516 1.516 0 0 0 .65-.136 1.477 1.477 0 0 0 .265-.185v-.338a1.16 1.16 0 0 1-.899.412 1.134 1.134 0 0 1-.823-.325 1.067 1.067 0 0 1-.325-.794 1.097 1.097 0 0 1 .146-.565 1.073 1.073 0 0 1 .41-.402 1.156 1.156 0 0 1 .576-.15 1.196 1.196 0 0 1 .515.12 1.132 1.132 0 0 1 .4.314v-.35a1.477 1.477 0 0 0-.26-.185 1.477 1.477 0 0 0-.66-.145 1.381 1.381 0 0 0-.041 0zm12.661.009a.11.11 0 0 0-.012 0h-.162v.37h.094v-.142h.035l.085.142.11-.002-.103-.153a.103.103 0 0 0 .068-.102.11.11 0 0 0-.115-.113zm-.026.063a.048.048 0 0 1 .046.054c0 .032-.017.048-.054.048h-.046v-.101h.046a.048.048 0 0 1 .008 0zm-19.97.178a1.108 1.108 0 0 1 .006 0 1.093 1.093 0 0 1 .548.153 1.075 1.075 0 0 1 .405.399 1.097 1.097 0 0 1 .143.553 1.12 1.12 0 0 1-.143.564 1.047 1.047 0 0 1-.4.399 1.108 1.108 0 0 1-.553.145 1.087 1.087 0 0 1-1.091-1.095 1.119 1.119 0 0 1 .144-.564 1.108 1.108 0 0 1 .94-.554zm14.015.465l.368.931c-.032 0-.065-.003-.097-.004a7.414 7.414 0 0 0-.622.01h-.018z"/></symbol><symbol id="inv-lg-veeam" viewBox="0 0 24 24"><path d="M6.63 9.842c-1.104 0-2 .945-2 2.101v.108c0 1.322.846 2.038 1.974 2.1.051.007.108.007.16.007.435 0 .794-.115 1.195-.361.04-.023.201-.132.361-.338.132-.166.138-.411 0-.543-.2-.189-.412-.086-.595.074-.292.246-.516.442-1.1.442-.55 0-1.064-.316-1.19-.94 0-.023.01-.045.034-.045H8.16a.473.473 0 0 0 .47-.504c0-1.156-.894-2.1-1.999-2.1zm4.466 0c-1.1 0-1.996.945-1.996 2.101v.108c0 1.322.846 2.038 1.974 2.1.052.007.11.007.16.007.435 0 .795-.115 1.196-.361.04-.023.2-.132.361-.338.132-.166.137-.411 0-.543-.2-.189-.413-.086-.596.074-.292.246-.515.442-1.1.442-.549 0-1.063-.316-1.189-.94-.006-.023.01-.045.028-.045h2.691a.473.473 0 0 0 .47-.504c-.007-1.156-.9-2.1-1.999-2.1zm-6.89.04a.4.4 0 0 0-.344.223l-1.42 3.063c-.034.063-.062.11-.136.11-.075 0-.105-.047-.14-.11l-1.42-3.057a.38.38 0 0 0-.53-.177.428.428 0 0 0-.172.56l1.39 2.828.16.32a.8.8 0 0 0 .712.46.791.791 0 0 0 .709-.46l.16-.32 1.385-2.834a.423.423 0 0 0-.166-.56.376.376 0 0 0-.188-.045zm11.362 0a.762.762 0 0 0-.504.188.808.808 0 0 0-.207.27l-1.59 3.137c0 .005-.007.006-.007.01v.007a.434.434 0 0 0 .03.442c0 .005.005.006.005.01 0 .007.006.005.006.01a.372.372 0 0 0 .516.077s.005 0 .005-.006a.083.083 0 0 0 .024-.017l.015-.018.006-.006a.485.485 0 0 0 .076-.103l.057-.125.332-.7c.006-.017.028-.027.045-.027h1.484c.195 0 .354-.167.354-.379 0-.206-.159-.377-.354-.377h-1.099a.033.033 0 0 1-.03-.046l.08-.172.602-1.207v-.006s0-.006.006-.006c.011-.023.04-.108.098-.125.034-.012.063-.012.086 0 .063.017.084.091.113.148l1.455 3.022a.393.393 0 0 0 .48.195s.006 0 .006-.006l.035-.017c.006 0 .007-.006.012-.006 0 0 .006 0 .006-.006.006 0 .006-.006.012-.006s.01-.004.01-.01c.006 0 .006-.006.011-.006.006-.006.012-.012.018-.012l.017-.017.006-.006a.408.408 0 0 0 .092-.498l-1.598-3.154a.79.79 0 0 0-.709-.45zm3.508 0c-.39 0-.709.332-.709.778v3.018c0 .183.104.354.264.406.263.086.486-.143.486-.412l-.058-2.938a.03.03 0 0 1 .052-.017l1.442 2.93c.137.28.367.449.625.449.257 0 .49-.167.623-.448l1.449-2.935c.01-.029.05-.019.05.016l-.056 2.955c0 .234.177.423.389.412.206-.006.367-.207.367-.43V10.66c.01-.452-.31-.77-.7-.777a.684.684 0 0 0-.61.394c-.361.739-1.426 2.93-1.426 2.936-.006.01-.03.064-.075.064-.04 0-.068-.047-.074-.064-.35-.727-1.047-2.164-1.408-2.908-.143-.287-.38-.422-.63-.422zm-12.45.647c.697 0 1.14.527 1.208 1.145 0 .023-.012.045-.035.045H5.47c-.023-.006-.033-.022-.033-.045.074-.607.49-1.145 1.19-1.145zm4.47 0h.002c.697.001 1.138.527 1.207 1.145 0 .023-.013.045-.035.045H9.94c-.023-.006-.04-.022-.034-.045.075-.606.493-1.144 1.19-1.145z"/></symbol><symbol id="inv-lg-hpe" viewBox="0 0 24 24"><rect x="2.25" y="8" width="19.5" height="8" rx="0.5" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol><symbol id="inv-lg-linux" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4.5 3h15A2.5 2.5 0 0 1 22 5.500v13a2.500 2.500 0 0 1-2.500 2.500h-15A2.500 2.500 0 0 1 2 18.500v-13A2.500 2.500 0 0 1 4.500 3zm1.790 5.710 3.300 3.290-3.300 3.290 1.420 1.420L12.410 12 7.710 7.290zM12 15v2h6v-2z"/></symbol><symbol id="inv-lg-host" viewBox="0 0 24 24"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15A1.5 1.5 0 0 1 21 4.5v4A1.5 1.5 0 0 1 19.5 10h-15A1.5 1.5 0 0 1 3 8.5zM3 15.5A1.5 1.5 0 0 1 4.5 14h15a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5zM6 6h2v2H6zM6 17h2v2H6z"/></symbol><symbol id="inv-lg-hyperv" viewBox="0 0 24 24"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15A1.5 1.5 0 0 1 21 4.5v4A1.5 1.5 0 0 1 19.5 10h-15A1.5 1.5 0 0 1 3 8.5zM3 15.5A1.5 1.5 0 0 1 4.5 14h15a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5zM6 6h3v2H6zM6 17h3v2H6z"/></symbol><symbol id="inv-lg-proxmox" viewBox="0 0 24 24"><path d="M4.928 1.825c-1.09.553-1.09.64-.07 1.78 5.655 6.295 7.004 7.782 7.107 7.782.139.017 7.971-8.542 8.058-8.801.034-.07-.208-.312-.519-.536-.415-.312-.864-.433-1.712-.467-1.59-.104-2.144.242-4.115 2.455-.899 1.003-1.66 1.833-1.66 1.833-.017 0-.76-.813-1.642-1.798S8.473 2.1 8.127 1.91c-.796-.45-2.421-.484-3.2-.086zM1.297 4.367C.45 4.695 0 5.007 0 5.248c0 .121 1.331 1.678 2.94 3.459 1.625 1.78 2.939 3.268 2.939 3.302 0 .035-1.331 1.522-2.94 3.303C1.314 17.11.017 18.683.035 18.822c.086.467 1.504 1.055 2.541 1.055 1.678-.018 2.058-.312 5.603-4.202 1.78-1.954 3.233-3.614 3.233-3.666 0-.069-1.435-1.694-3.199-3.63-2.3-2.508-3.423-3.632-3.96-3.874-.812-.398-2.126-.467-2.956-.138zm18.467.12c-.502.26-1.764 1.505-3.943 3.891-1.763 1.937-3.199 3.562-3.199 3.631 0 .07 1.453 1.712 3.234 3.666 3.544 3.89 3.925 4.184 5.602 4.202 1.038 0 2.455-.588 2.542-1.055.017-.156-1.28-1.712-2.905-3.493-1.608-1.78-2.94-3.285-2.94-3.32 0-.034 1.332-1.539 2.94-3.32C22.72 6.91 24.017 5.352 24 5.214c-.087-.45-1.366-.968-2.473-1.038-.795-.034-1.21.035-1.763.312zM7.954 16.973c-2.144 2.369-3.908 4.374-3.943 4.46-.034.07.208.312.52.537.414.311.864.432 1.711.467 1.574.103 2.161-.26 4.15-2.508.864-.968 1.608-1.78 1.625-1.78s.761.812 1.643 1.798c2.023 2.248 2.559 2.576 4.132 2.49.848-.035 1.297-.156 1.712-.467.311-.225.553-.467.519-.536-.087-.26-7.92-8.819-8.058-8.801-.069 0-1.867 1.954-4.011 4.34z"/></symbol><symbol id="inv-lg-broadcom" viewBox="0 0 24 24"><path d="M12 0c6.628 0 12 5.372 12 12a12 12 0 0 1-.56 3.63 13.641 13.641 0 0 0-.867-.388c-1.372-.546-2.629-.363-3.888.4 0 0-.459.28-.597.366-.586.37-1.14.717-1.672.717-.508 0-1.007-.135-1.218-1.117-.33-1.533-1.135-5.298-1.486-7.162-.206-1.097-.319-1.688-.436-2.088-.208-.706-.586-1.09-1.124-1.15 0 0-.084-.013-.152-.013-.068 0-.162.014-.162.014-.531.064-.907.447-1.114 1.15-.117.4-.23.99-.436 2.087-.351 1.864-1.156 5.63-1.486 7.162-.21.982-.71 1.117-1.218 1.117-.531 0-1.086-.348-1.672-.717-.138-.086-.597-.366-.597-.366-1.259-.763-2.516-.946-3.888-.4-.301.12-.586.251-.867.387A11.995 11.995 0 0 1 0 12C0 5.372 5.372 0 12 0m8.375 16.976c-.453.152-.855.42-1.256.672-.756.475-1.613 1.014-2.704 1.014-1.614 0-2.749-.964-3.112-2.647C13.023 14.712 12 9.793 12 9.793a496.28 496.28 0 0 1-1.303 6.222c-.362 1.683-1.497 2.647-3.112 2.647-1.09 0-1.946-.539-2.703-1.014-.401-.252-.804-.52-1.256-.672a2.319 2.319 0 0 0-1.414-.01c-.33.097-.644.234-.951.386C3.227 21.292 7.207 24 11.91 24s8.863-2.708 10.83-6.648a5.958 5.958 0 0 0-.95-.386 2.322 2.322 0 0 0-1.415.01"/></symbol></svg>
   <div class="inv-side">
   <nav class="inv-nav" aria-label="Menu">
     <span class="inv-navtitle"><span class="t-it">Inventario</span><span class="t-de">Inventar</span></span>
@@ -391,12 +406,14 @@
       <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Fortinet">—</div></section>
     <section class="inv-card inv-open" id="w-paloalto" data-vlist="Palo Alto" role="button" tabindex="0" aria-label="Mostra i clienti con Palo Alto"><h2><span class="inv-logo" style="color:#F04E23"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-paloalto"/></svg></span>Palo Alto</h2>
       <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Palo Alto">—</div></section>
-    <section class="inv-card inv-open" id="w-citrix" data-vlist="Citrix" role="button" tabindex="0" aria-label="Mostra i clienti con Citrix"><h2><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-citrix"/></svg></span>Citrix</h2>
-      <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Citrix">—</div></section>
-    <section class="inv-card inv-open" id="w-windowsserver" data-vlist="Windows Server" role="button" tabindex="0" aria-label="Mostra i clienti con Windows Server"><h2><span class="inv-logo" style="color:#0078D4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-windows"/></svg></span>Windows Server</h2>
-      <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Windows Server">—</div></section>
     <section class="inv-card inv-open" id="w-sonicwall" data-vlist="SonicWall" role="button" tabindex="0" aria-label="Mostra i clienti con SonicWall"><h2><span class="inv-logo" style="color:#FF791A"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-sonicwall"/></svg></span>SonicWall</h2>
       <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="SonicWall">—</div></section>
+    <section class="inv-card inv-open" id="w-windowsserver" data-vlist="Windows Server" role="button" tabindex="0" aria-label="Mostra i clienti con Windows Server"><h2><span class="inv-logo" style="color:#0078D4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-windows"/></svg></span>Windows Server</h2>
+      <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Windows Server">—</div></section>
+    <section class="inv-card inv-open" id="w-linux" data-vlist="Linux" role="button" tabindex="0" aria-label="Mostra i clienti con Linux"><h2><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-linux"/></svg></span>Linux</h2>
+      <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Linux">—</div></section>
+    <section class="inv-card inv-open" id="w-citrix" data-vlist="Citrix" role="button" tabindex="0" aria-label="Mostra i clienti con Citrix"><h2><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-citrix"/></svg></span>Citrix</h2>
+      <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Citrix">—</div></section>
     <section class="inv-card inv-open" id="w-veeam" data-vlist="Veeam" role="button" tabindex="0" aria-label="Mostra i clienti con Veeam"><h2><span class="inv-logo" style="color:#00B336"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-veeam"/></svg></span>Veeam</h2>
       <div class="inv-pie" data-draw="pie" data-source="inventory" data-vendor="Veeam">—</div></section>
     <section class="inv-card inv-open" id="w-hpeilo" data-vlist="HPE iLO" role="button" tabindex="0" aria-label="Mostra i clienti con HPE iLO"><h2><span class="inv-logo" style="color:#01A982"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-hpe"/></svg></span>HPE iLO</h2>
@@ -440,9 +457,9 @@
             <th data-field="client"><button type="button"><span class="t-it">Cliente</span><span class="t-de">Kunde</span></button></th>
             <th data-field="collega"><button type="button"><span class="t-it">Tecnico</span><span class="t-de">Techniker</span></button></th>
             <th data-field="vendor"><button type="button">Vendor</button></th>
-            <th data-field="product"><button type="button"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></button></th>
+            <th data-field="product"><button type="button"><span class="t-it">Modello</span><span class="t-de">Modell</span></button></th>
             <th data-field="version"><button type="button"><span class="t-it">Versione</span><span class="t-de">Version</span></button></th>
-            <th data-field="server"><button type="button">Server</button></th>
+            <th data-field="server"><button type="button"><span class="t-it">Nome</span><span class="t-de">Name</span></button></th>
             <th data-field="tipo"><button type="button"><span class="t-it">Tipo</span><span class="t-de">Typ</span></button></th>
           </tr></thead>
           <tbody data-draw="fl_rows"></tbody>
@@ -548,15 +565,37 @@
       <div class="inv-kpi"><span><span class="t-it">Installazioni</span><span class="t-de">Installationen</span></span><b data-draw="k_installs" data-source="by_client">—</b></div>
     </div>
     <section class="inv-card inv-dcard" id="d-versioni">
-      <h2><span class="t-it">Versioni per vendor</span><span class="t-de">Versionen pro Hersteller</span></h2>
-      <p class="inv-note"><span class="t-it">Clicca una versione per vedere i server su cui è installata.</span><span class="t-de">Klicken Sie auf eine Version, um die Server zu sehen, auf denen sie installiert ist.</span></p>
+      <h2><span class="t-it">Panoramica</span><span class="t-de">Übersicht</span></h2>
+      <p class="inv-note"><span class="t-it">Clicca una versione per vedere dove è installata.</span><span class="t-de">Klicken Sie auf eine Version, um zu sehen, wo sie installiert ist.</span></p>
       <div class="inv-vlist" data-draw="d_vlist" data-source="inventory">—</div>
     </section>
     <div id="d-elenco">
       <h2 class="inv-sect"><span class="t-it">Elenco installazioni</span><span class="t-de">Installationsliste</span></h2>
-      <p class="inv-note"><span class="t-it">Una scheda per ogni vendor installato presso il cliente: ogni riga è un'installazione, con il server su cui si trova.</span><span class="t-de">Eine Karte pro installiertem Hersteller beim Kunden: Jede Zeile ist eine Installation mit dem Server, auf dem sie liegt.</span></p>
+      <p class="inv-note"><span class="t-it">Una scheda per ogni tipo presente presso il cliente: ogni riga è un'installazione.</span><span class="t-de">Eine Karte pro Typ beim Kunden: Jede Zeile ist eine Installation.</span></p>
       <p class="cf-err" data-draw="row_err" role="alert"></p>
-      <div class="inv-actform" id="hostform" hidden>
+      <dialog class="inv-modal" id="addpick" aria-label="Aggiungi">
+      <div class="inv-actform inv-modal-box">
+        <p class="if-title"><span class="t-it">Che cosa vuoi aggiungere?</span><span class="t-de">Was möchten Sie hinzufügen?</span></p>
+        <div class="inv-pick">
+          <button type="button" class="inv-picktile" data-pick="__host"><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-host"/></svg></span><b>Host</b><small><span class="t-it">Server fisico con iLO</span><span class="t-de">Physischer Server mit iLO</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Fortinet"><span class="inv-logo" style="color:#EE3124"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-fortinet"/></svg></span><b>Fortinet</b><small><span class="t-it">Firewall</span><span class="t-de">Firewall</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Palo Alto"><span class="inv-logo" style="color:#F04E23"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-paloalto"/></svg></span><b>Palo Alto</b><small><span class="t-it">Firewall</span><span class="t-de">Firewall</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="SonicWall"><span class="inv-logo" style="color:#FF791A"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-sonicwall"/></svg></span><b>SonicWall</b><small><span class="t-it">Firewall</span><span class="t-de">Firewall</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Windows Server"><span class="inv-logo" style="color:#0078D4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-windows"/></svg></span><b>Windows Server</b><small><span class="t-it">Server</span><span class="t-de">Server</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Linux"><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-linux"/></svg></span><b>Linux</b><small><span class="t-it">Server o VM</span><span class="t-de">Server oder VM</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Citrix"><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-citrix"/></svg></span><b>Citrix</b><small><span class="t-it">Desktop virtuali</span><span class="t-de">Virtuelle Desktops</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Veeam"><span class="inv-logo" style="color:#00B336"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-veeam"/></svg></span><b>Veeam</b><small><span class="t-it">Backup</span><span class="t-de">Backup</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Broadcom ESXi"><span class="inv-logo" style="color:#E31837"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-broadcom"/></svg></span><b>Broadcom ESXi</b><small><span class="t-it">Hypervisor</span><span class="t-de">Hypervisor</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Proxmox"><span class="inv-logo" style="color:#E57000"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-proxmox"/></svg></span><b>Proxmox</b><small><span class="t-it">Hypervisor</span><span class="t-de">Hypervisor</span></small></button>
+          <button type="button" class="inv-picktile" data-pick="Hyper-V"><span class="inv-logo" style="color:#0078D4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-hyperv"/></svg></span><b>Hyper-V</b><small><span class="t-it">Hypervisor</span><span class="t-de">Hypervisor</span></small></button>
+        </div>
+        <div class="af-btns">
+          <button type="button" class="inv-btn ap-cancel"><span class="t-it">Annulla</span><span class="t-de">Abbrechen</span></button>
+        </div>
+      </div>
+      </dialog>
+      <dialog class="inv-modal" id="hostform" aria-label="Host">
+      <div class="inv-actform inv-modal-box">
         <p class="if-title" data-draw="hf_title"></p>
         <div class="af-row">
           <label><span><span class="t-it">Nome host *</span><span class="t-de">Hostname *</span></span><input type="text" class="hf-name" autocomplete="off" maxlength="30"></label>
@@ -569,16 +608,17 @@
           <button type="button" class="inv-btn hf-cancel"><span class="t-it">Annulla</span><span class="t-de">Abbrechen</span></button>
         </div>
       </div>
+      </dialog>
       <dialog class="inv-modal" id="instform" aria-label="Installazione">
       <div class="inv-actform inv-modal-box">
         <p class="if-title" data-draw="if_title"></p>
         <div class="af-row">
-          <label><span>Server *</span><input type="text" class="if-server" autocomplete="off" maxlength="40"></label>
+          <label><span data-draw="if_lname">Nome *</span><input type="text" class="if-server" autocomplete="off" maxlength="40"></label>
           <label><span><span class="t-it">Tipo *</span><span class="t-de">Typ *</span></span><select class="if-tipo"><option value="HW">HW</option><option value="VM">VM</option></select></label>
           <label class="corr"><span><span class="t-it">Host (facoltativo)</span><span class="t-de">Host (optional)</span></span><select class="if-host" data-draw="if_host"></select></label>
         </div>
         <div class="af-row">
-          <label><span><span class="t-it">Prodotto *</span><span class="t-de">Produkt *</span></span><input type="text" class="if-product" list="if-products" autocomplete="off" maxlength="60"><datalist id="if-products" data-draw="if_products"></datalist></label>
+          <label class="if-modelwrap"><span data-draw="if_lmodel">Modello *</span><input type="text" class="if-product" list="if-products" autocomplete="off" maxlength="60"><datalist id="if-products" data-draw="if_products"></datalist></label>
           <label><span><span class="t-it">Versione *</span><span class="t-de">Version *</span></span><input type="text" class="if-version" list="if-versions" autocomplete="off" maxlength="30"><datalist id="if-versions" data-draw="if_versions"></datalist></label>
         </div>
         <p class="cf-err" data-draw="if_err" role="alert"></p>
@@ -588,10 +628,10 @@
         </div>
       </div>
       </dialog>
+      <p class="inv-note inv-noinst"><span class="t-it">Nessuna installazione registrata.</span><span class="t-de">Keine Installation erfasst.</span></p>
       <div class="inv-grid">
-      <section class="inv-card inv-vcard inv-hostcard" id="d-host">
+      <section class="inv-card inv-vcard inv-hostcard" id="d-host" hidden>
         <h2><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-host"/></svg></span>Host</h2>
-        <button type="button" class="inv-btn inv-addinst" data-add="__host" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail inv-hosttable" data-source="host_summary" data-row-key="key">
             <thead><tr>
@@ -605,16 +645,15 @@
           </table>
         </div>
       </section>
-      <section class="inv-card inv-vcard inv-open" id="d-fortinet" data-vendor="Fortinet" data-open="Fortinet" role="button" tabindex="0" aria-label="Apri la panoramica di Fortinet">
+      <section class="inv-card inv-vcard inv-open" id="d-fortinet" data-vendor="Fortinet" data-open="Fortinet" role="button" tabindex="0" aria-label="Apri la panoramica di Fortinet" hidden>
         <h2><span class="inv-logo" style="color:#EE3124"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-fortinet"/></svg></span>Fortinet</h2>
         <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Fortinet" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail" data-source="inventory" data-row-key="id">
             <thead><tr>
-              <th data-field="server">Server</th>
+              <th data-field="server">Firewall</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
               <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
               <th class="col-act"></th>
             </tr></thead>
@@ -622,16 +661,15 @@
           </table>
         </div>
       </section>
-      <section class="inv-card inv-vcard inv-open" id="d-paloalto" data-vendor="Palo Alto" data-open="Palo Alto" role="button" tabindex="0" aria-label="Apri la panoramica di Palo Alto">
+      <section class="inv-card inv-vcard inv-open" id="d-paloalto" data-vendor="Palo Alto" data-open="Palo Alto" role="button" tabindex="0" aria-label="Apri la panoramica di Palo Alto" hidden>
         <h2><span class="inv-logo" style="color:#F04E23"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-paloalto"/></svg></span>Palo Alto</h2>
         <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Palo Alto" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail" data-source="inventory" data-row-key="id">
             <thead><tr>
-              <th data-field="server">Server</th>
+              <th data-field="server">Firewall</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
               <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
               <th class="col-act"></th>
             </tr></thead>
@@ -639,50 +677,15 @@
           </table>
         </div>
       </section>
-      <section class="inv-card inv-vcard inv-open" id="d-citrix" data-vendor="Citrix" data-open="Citrix" role="button" tabindex="0" aria-label="Apri la panoramica di Citrix">
-        <h2><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-citrix"/></svg></span>Citrix</h2>
-        <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Citrix" aria-label="+" title="+">+</button>
-        <div class="inv-scroll">
-          <table class="inv-detail" data-source="inventory" data-row-key="id">
-            <thead><tr>
-              <th data-field="server">Server</th>
-              <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
-              <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
-              <th class="col-act"></th>
-            </tr></thead>
-            <tbody data-draw="d_rows" data-vendor="Citrix"></tbody>
-          </table>
-        </div>
-      </section>
-      <section class="inv-card inv-vcard inv-open" id="d-windowsserver" data-vendor="Windows Server" data-open="Windows Server" role="button" tabindex="0" aria-label="Apri la panoramica di Windows Server">
-        <h2><span class="inv-logo" style="color:#0078D4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-windows"/></svg></span>Windows Server</h2>
-        <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Windows Server" aria-label="+" title="+">+</button>
-        <div class="inv-scroll">
-          <table class="inv-detail" data-source="inventory" data-row-key="id">
-            <thead><tr>
-              <th data-field="server">Server</th>
-              <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
-              <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
-              <th class="col-act"></th>
-            </tr></thead>
-            <tbody data-draw="d_rows" data-vendor="Windows Server"></tbody>
-          </table>
-        </div>
-      </section>
-      <section class="inv-card inv-vcard inv-open" id="d-sonicwall" data-vendor="SonicWall" data-open="SonicWall" role="button" tabindex="0" aria-label="Apri la panoramica di SonicWall">
+      <section class="inv-card inv-vcard inv-open" id="d-sonicwall" data-vendor="SonicWall" data-open="SonicWall" role="button" tabindex="0" aria-label="Apri la panoramica di SonicWall" hidden>
         <h2><span class="inv-logo" style="color:#FF791A"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-sonicwall"/></svg></span>SonicWall</h2>
         <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="SonicWall" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail" data-source="inventory" data-row-key="id">
             <thead><tr>
-              <th data-field="server">Server</th>
+              <th data-field="server">Firewall</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
               <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
               <th class="col-act"></th>
             </tr></thead>
@@ -690,16 +693,62 @@
           </table>
         </div>
       </section>
-      <section class="inv-card inv-vcard inv-open" id="d-veeam" data-vendor="Veeam" data-open="Veeam" role="button" tabindex="0" aria-label="Apri la panoramica di Veeam">
-        <h2><span class="inv-logo" style="color:#00B336"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-veeam"/></svg></span>Veeam</h2>
+      <section class="inv-card inv-vcard inv-open" id="d-windowsserver" data-vendor="Windows Server" data-open="Windows Server" role="button" tabindex="0" aria-label="Apri la panoramica di Windows Server" hidden>
+        <h2><span class="inv-logo" style="color:#0078D4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-windows"/></svg></span>Windows Server</h2>
         <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Veeam" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail" data-source="inventory" data-row-key="id">
             <thead><tr>
               <th data-field="server">Server</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+              <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
+              <th class="col-act"></th>
+            </tr></thead>
+            <tbody data-draw="d_rows" data-vendor="Windows Server"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="inv-card inv-vcard inv-open" id="d-linux" data-vendor="Linux" data-open="Linux" role="button" tabindex="0" aria-label="Apri la panoramica di Linux" hidden>
+        <h2><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-linux"/></svg></span>Linux</h2>
+        <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
+        <div class="inv-scroll">
+          <table class="inv-detail" data-source="inventory" data-row-key="id">
+            <thead><tr>
+              <th data-field="server">Server</th>
+              <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
+              <th data-field="product"><span class="t-it">Distro</span><span class="t-de">Distribution</span></th>
+              <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
+              <th class="col-act"></th>
+            </tr></thead>
+            <tbody data-draw="d_rows" data-vendor="Linux"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="inv-card inv-vcard inv-open" id="d-citrix" data-vendor="Citrix" data-open="Citrix" role="button" tabindex="0" aria-label="Apri la panoramica di Citrix" hidden>
+        <h2><span class="inv-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-citrix"/></svg></span>Citrix</h2>
+        <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
+        <div class="inv-scroll">
+          <table class="inv-detail" data-source="inventory" data-row-key="id">
+            <thead><tr>
+              <th data-field="server">Server</th>
+              <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
+              <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
+              <th class="col-act"></th>
+            </tr></thead>
+            <tbody data-draw="d_rows" data-vendor="Citrix"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="inv-card inv-vcard inv-open" id="d-veeam" data-vendor="Veeam" data-open="Veeam" role="button" tabindex="0" aria-label="Apri la panoramica di Veeam" hidden>
+        <h2><span class="inv-logo" style="color:#00B336"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-veeam"/></svg></span>Veeam</h2>
+        <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
+        <div class="inv-scroll">
+          <table class="inv-detail" data-source="inventory" data-row-key="id">
+            <thead><tr>
+              <th data-field="server">Server</th>
+              <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
               <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
               <th class="col-act"></th>
             </tr></thead>
@@ -707,16 +756,15 @@
           </table>
         </div>
       </section>
-      <section class="inv-card inv-vcard inv-open" id="d-broadcomesxi" data-vendor="Broadcom ESXi" data-open="Broadcom ESXi" role="button" tabindex="0" aria-label="Apri la panoramica di Broadcom ESXi">
+      <section class="inv-card inv-vcard inv-open" id="d-broadcomesxi" data-vendor="Broadcom ESXi" data-open="Broadcom ESXi" role="button" tabindex="0" aria-label="Apri la panoramica di Broadcom ESXi" hidden>
         <h2><span class="inv-logo" style="color:#E31837"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-broadcom"/></svg></span>Broadcom ESXi</h2>
         <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Broadcom ESXi" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail" data-source="inventory" data-row-key="id">
             <thead><tr>
-              <th data-field="server">Server</th>
+              <th data-field="server">Host</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
               <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
               <th class="col-act"></th>
             </tr></thead>
@@ -724,16 +772,15 @@
           </table>
         </div>
       </section>
-      <section class="inv-card inv-vcard inv-open" id="d-proxmox" data-vendor="Proxmox" data-open="Proxmox" role="button" tabindex="0" aria-label="Apri la panoramica di Proxmox">
+      <section class="inv-card inv-vcard inv-open" id="d-proxmox" data-vendor="Proxmox" data-open="Proxmox" role="button" tabindex="0" aria-label="Apri la panoramica di Proxmox" hidden>
         <h2><span class="inv-logo" style="color:#E57000"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-proxmox"/></svg></span>Proxmox</h2>
         <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Proxmox" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail" data-source="inventory" data-row-key="id">
             <thead><tr>
-              <th data-field="server">Server</th>
+              <th data-field="server">Host</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
               <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
               <th class="col-act"></th>
             </tr></thead>
@@ -741,16 +788,15 @@
           </table>
         </div>
       </section>
-      <section class="inv-card inv-vcard inv-open" id="d-hyperv" data-vendor="Hyper-V" data-open="Hyper-V" role="button" tabindex="0" aria-label="Apri la panoramica di Hyper-V">
+      <section class="inv-card inv-vcard inv-open" id="d-hyperv" data-vendor="Hyper-V" data-open="Hyper-V" role="button" tabindex="0" aria-label="Apri la panoramica di Hyper-V" hidden>
         <h2><span class="inv-logo" style="color:#0078D4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#inv-lg-hyperv"/></svg></span>Hyper-V</h2>
         <p class="inv-note"><span class="t-it">Apri panoramica ›</span><span class="t-de">Übersicht öffnen ›</span></p>
-        <button type="button" class="inv-btn inv-addinst" data-add="Hyper-V" aria-label="+" title="+">+</button>
         <div class="inv-scroll">
           <table class="inv-detail" data-source="inventory" data-row-key="id">
             <thead><tr>
-              <th data-field="server">Server</th>
+              <th data-field="server">Host</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-              <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+              <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
               <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
               <th class="col-act"></th>
             </tr></thead>
@@ -758,6 +804,7 @@
           </table>
         </div>
       </section>
+      <button type="button" class="inv-addtile" aria-label="Aggiungi" title="Aggiungi"><span class="plus" aria-hidden="true">+</span><span class="lbl"><span class="t-it">Aggiungi</span><span class="t-de">Hinzufügen</span></span></button>
       </div>
     </div>
 
@@ -793,8 +840,8 @@
     <p class="inv-note" data-draw="v_sub">—</p>
     <div class="inv-kpis">
       <div class="inv-kpi"><span><span class="t-it">Installazioni</span><span class="t-de">Installationen</span></span><b data-draw="v_installs" data-source="client_vendor">—</b></div>
-      <div class="inv-kpi"><span>Server</span><b data-draw="v_servers_n" data-source="client_vendor">—</b></div>
-      <div class="inv-kpi"><span><span class="t-it">Prodotti</span><span class="t-de">Produkte</span></span><b data-draw="v_products_n" data-source="client_vendor">—</b></div>
+      <div class="inv-kpi"><span data-draw="v_lname">Server</span><b data-draw="v_servers_n" data-source="client_vendor">—</b></div>
+      <div class="inv-kpi"><span><span class="t-it">Modelli</span><span class="t-de">Modelle</span></span><b data-draw="v_products_n" data-source="client_vendor">—</b></div>
       <div class="inv-kpi"><span><span class="t-it">Versioni diverse</span><span class="t-de">Verschiedene Versionen</span></span><b data-draw="v_versions_n" data-source="client_vendor">—</b></div>
     </div>
     <div class="inv-vgrid">
@@ -803,7 +850,7 @@
         <div class="inv-pie" data-draw="v_versions" data-source="inventory">—</div>
       </section>
       <section class="inv-card" id="v-prodotti">
-        <h2><span class="t-it">Prodotti</span><span class="t-de">Produkte</span></h2>
+        <h2><span class="t-it">Modelli</span><span class="t-de">Modelle</span></h2>
         <div class="inv-pie" data-draw="v_products" data-source="inventory">—</div>
       </section>
     </div>
@@ -813,9 +860,9 @@
       <div class="inv-scroll inv-tall">
         <table class="inv-detail" data-source="inventory" data-row-key="id">
           <thead><tr>
-            <th data-field="server">Server</th>
+            <th data-field="server" data-draw="v_lname">Server</th>
               <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
-            <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+            <th data-field="product" data-draw="v_lmodel">Modello</th>
             <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
           </tr></thead>
           <tbody data-draw="v_rows"></tbody>
@@ -843,11 +890,11 @@
       <div class="inv-scroll inv-tall">
         <table class="inv-detail" data-source="inventory" data-row-key="id">
           <thead><tr>
-            <th data-field="server">Server</th>
+            <th data-field="server"><span class="t-it">Nome</span><span class="t-de">Name</span></th>
             <th data-field="tipo"><span class="t-it">Tipo</span><span class="t-de">Typ</span></th>
             <th data-field="runs_on"><span class="t-it">Gira su</span><span class="t-de">Läuft auf</span></th>
             <th data-field="vendor"><span class="t-it">Vendor</span><span class="t-de">Hersteller</span></th>
-            <th data-field="product"><span class="t-it">Prodotto</span><span class="t-de">Produkt</span></th>
+            <th data-field="product"><span class="t-it">Modello</span><span class="t-de">Modell</span></th>
             <th data-field="version"><span class="t-it">Versione</span><span class="t-de">Version</span></th>
           </tr></thead>
           <tbody data-draw="h_rows"></tbody>
@@ -1725,7 +1772,7 @@
     const n = document.createElement('div'); n.className = 'hw-num'; n.textContent = fmtInt(g.data.length);
     const sub = document.createElement('p'); sub.className = 'hw-sub';
     const nc = new Set(g.data.map((h) => h.client)).size;
-    sub.textContent = T('presso') + ' ' + fmtInt(nc) + ' ' + T('clienti');
+    sub.textContent = T('presso') + ' ' + fmtInt(nc) + ' ' + T(nc === 1 ? 'cliente' : 'clienti');
     el.replaceChildren(n, sub);
   });
 
@@ -1760,7 +1807,7 @@
     if (ok(cg)) listOf(cg).forEach((c) => { if ((!fl.coll || c.collega === fl.coll) && (!fl.client || c.client === fl.client)) set.add(c.client); });
     return set;
   };
-  dash.draw('fl_ph', (el) => { el.placeholder = T('Server, prodotto, cliente…'); el.setAttribute('aria-label', T('Cerca')); });
+  dash.draw('fl_ph', (el) => { el.placeholder = T('Nome, modello, cliente…'); el.setAttribute('aria-label', T('Cerca')); });
   dash.draw('fl_sel', (sel) => {
     const f = sel.dataset.f;
     const g = invM();
@@ -1846,16 +1893,16 @@
   if (flExport) flExport.addEventListener('click', async () => {
     const rows = flRows();
     if (!rows) return;
-    const header = ['Codice', 'Cliente', 'Tecnico', 'Vendor', 'Prodotto', 'Versione', 'Server', 'Tipo'].map(T);
+    const header = ['Codice', 'Cliente', 'Tecnico', 'Vendor', 'Modello', 'Versione', 'Nome', 'Tipo'].map(T);
     const body = rows.map((r) => [r.client.split('-')[0], r.client.slice(r.client.indexOf('-') + 1), r.collega || '', r.vendor, r.product, r.version, r.server, r.tipo || '']);
     const name = 'panoramica-dettagliata-' + new Date().toISOString().slice(0, 10) + '.xlsx';
     flExport.disabled = true;
     try { await saveXlsx(name, makeXlsx(T('Installazioni'), header, body)); } finally { flExport.disabled = false; }
   });
-  Object.assign(DE, {'installazione': 'Installation', 'presso': 'bei', 'clienti': 'Kunden', 'Host': 'Hosts', 'installazioni': 'Installationen', 'Installazioni': 'Installationen', 'Tutti i tecnici': 'Alle Techniker',
+  Object.assign(DE, {'installazione': 'Installation', 'presso': 'bei', 'clienti': 'Kunden', 'cliente': 'Kunde', 'Host': 'Hosts', 'installazioni': 'Installationen', 'Installazioni': 'Installationen', 'Tutti i tecnici': 'Alle Techniker',
     'Tutti i clienti': 'Alle Kunden', 'Tutti i vendor': 'Alle Hersteller', 'Tutte le versioni': 'Alle Versionen', 'Tutti i tipi': 'Alle Typen', 'Cerca': 'Suche',
-    'Server, prodotto, cliente…': 'Server, Produkt, Kunde…', 'Nessuna installazione corrisponde ai filtri.': 'Keine Installation entspricht den Filtern.',
-    'Tecnico': 'Techniker', 'Codice': 'Code', 'Cliente': 'Kunde', 'Prodotto': 'Produkt', 'Versione': 'Version', 'Tipo': 'Typ'});
+    'Nome, modello, cliente…': 'Name, Modell, Kunde…', 'Nessuna installazione corrisponde ai filtri.': 'Keine Installation entspricht den Filtern.',
+    'Tecnico': 'Techniker', 'Codice': 'Code', 'Cliente': 'Kunde', 'Nome': 'Name', 'Versione': 'Version', 'Tipo': 'Typ'});
 
   document.querySelectorAll('.inv .inv-lang button').forEach((b) => b.addEventListener('click', () => {
     dash.setParams({lang: b.dataset.lang === 'de' ? 'de' : null});
@@ -1942,21 +1989,24 @@
       eb.classList.toggle('inv-off', !act.canWrite);
       eb.setAttribute('aria-pressed', (editing || listEd) ? 'true' : 'false');
     });
-    const inv = invM();
+    // si vede una scheda solo se ha righe (in modifica contano anche le dismesse); per aggiungere c'è un solo «+»
+    const inv = invM(true);
+    const hg = hostsM(true);
     if (detailOn && ok(inv)) {
       const present = new Set(inv.data.filter((r) => r.client === p.client).map((r) => r.vendor));
-      let flipped = false;
-      document.querySelectorAll('.inv .inv-vcard:not(.inv-hostcard)').forEach((c) => {
-        const h = !(editing || present.has(c.dataset.vendor));
+      const hasHost = ok(hg) && hg.data.some((h) => h.client === p.client);
+      let flipped = false, shown = 0;
+      document.querySelectorAll('.inv #d-elenco .inv-vcard').forEach((c) => {
+        const h = !(c.classList.contains('inv-hostcard') ? hasHost : present.has(c.dataset.vendor));
         if (c.hidden !== h) { c.hidden = h; flipped = true; }
+        if (!h) shown += 1;
       });
+      const el = document.getElementById('d-elenco');
+      if (el) el.classList.toggle('is-empty', shown === 0);
       // una scheda appena mostrata non era stata disegnata finché era nascosta: la ridisegno
       if (flipped) redrawInstalls();
     }
-    if (!editing) {
-      const f1 = document.getElementById('instform'); if (f1 && f1.open) f1.close();
-      const f2 = document.getElementById('hostform'); if (f2 && !f2.hidden) f2.hidden = true;
-    }
+    if (!editing) ['addpick', 'instform', 'hostform'].forEach((id) => { const f = document.getElementById(id); if (f && f.open) f.close(); });
   };
   document.querySelectorAll('.inv .inv-editbtn').forEach((eb) => eb.addEventListener('click', () => {
     dash.setParams({edit: dash.params().edit === '1' ? null : '1'});
@@ -2047,16 +2097,16 @@
   const openHostForm = (row) => {
     if (!act.canWrite || !hostForm) return;
     hfState.err = ''; hfState.editId = row ? row.id : null;
-    hostForm.hidden = false;
+    ['addpick', 'instform'].forEach((id) => { const f = document.getElementById(id); if (f && f.open) f.close(); });
+    if (!hostForm.open) hostForm.showModal();
     const nm = qa('.hf-name'); if (nm) nm.value = row ? row.host : nextHostName();
     const mm = row ? String(row.ilo || '').match(/^iLO (\d+) (.+)$/) : null;
     const gn = qa('.hf-gen'); if (gn) gn.value = mm ? mm[1] : '';
     const rl = qa('.hf-rel'); if (rl) rl.value = mm ? mm[2] : '';
     ['hf_title', 'hf_rels', 'hf_err'].forEach((n) => dash.draw(n));
-    const ins = document.getElementById('instform'); if (ins && ins.open) ins.close();
-    if (nm) { nm.focus(); hostForm.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+    if (nm) nm.focus();
   };
-  const closeHostForm = () => { if (hostForm) hostForm.hidden = true; hfState.err = ''; hfState.editId = null; };
+  const closeHostForm = () => { if (hostForm && hostForm.open) hostForm.close(); hfState.err = ''; hfState.editId = null; };
   const saveHost = async () => {
     if (hfState.saving) return;
     const name = ((qa('.hf-name') || {}).value || '').trim().toUpperCase().replace(/\s+/g, '-');
@@ -2094,10 +2144,15 @@
   const hfGen = qa('.hf-gen'); if (hfGen) hfGen.addEventListener('change', () => dash.draw('hf_rels'));
   const hfSave = qa('.hf-save'); if (hfSave) hfSave.addEventListener('click', saveHost);
   const hfCancel = qa('.hf-cancel'); if (hfCancel) hfCancel.addEventListener('click', closeHostForm);
-  if (hostForm) hostForm.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeHostForm(); });
+  if (hostForm) {
+    hostForm.addEventListener('close', () => { hfState.err = ''; hfState.editId = null; });
+    hostForm.addEventListener('click', (event) => { if (event.target === hostForm) closeHostForm(); });
+  }
 
   const instForm = document.getElementById('instform');
   const ifState = {err: '', vendor: '', saving: false};
+  dash.draw('if_lname', (el) => { el.textContent = T('Nome ' + vk(ifState.vendor).name.toLowerCase()) + ' *'; });
+  dash.draw('if_lmodel', (el) => { el.textContent = T(vk(ifState.vendor).model || 'Modello') + ' *'; });
   const clientHosts = () => {
     const g = hostsM(); const p = dash.params();
     return ok(g) ? [...new Set(g.data.filter((r) => r.client === p.client).map((r) => r.host))].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})) : [];
@@ -2119,11 +2174,13 @@
   const openInst = (vendor, row) => {
     if (!act.canWrite || !instForm) return;
     ifState.vendor = vendor; ifState.err = ''; ifState.editId = row ? row.id : null;
-    const hf0 = document.getElementById('hostform'); if (hf0) hf0.hidden = true;
+    ifState.product = row ? row.product : '';
+    ['addpick', 'hostform'].forEach((id) => { const f0 = document.getElementById(id); if (f0 && f0.open) f0.close(); });
     ['.if-server', '.if-product', '.if-version'].forEach((s2) => { const e = qa(s2); if (e) e.value = ''; });
+    const mw = qa('.if-modelwrap'); if (mw) mw.hidden = !vk(vendor).model;
     if (!instForm.open) instForm.showModal();
-    ['if_title', 'if_host', 'if_products', 'if_versions', 'if_err'].forEach((n) => dash.draw(n));
-    const t = qa('.if-tipo'); if (t) t.value = ['Windows Server', 'Veeam', 'Citrix'].includes(vendor) ? 'VM' : 'HW';
+    ['if_title', 'if_lname', 'if_lmodel', 'if_host', 'if_products', 'if_versions', 'if_err'].forEach((n) => dash.draw(n));
+    const t = qa('.if-tipo'); if (t) t.value = vk(vendor).tipo;
     const h = qa('.if-host'); if (h) h.value = '';
     if (row) {
       qa('.if-server').value = row.server; qa('.if-product').value = row.product; qa('.if-version').value = row.version;
@@ -2135,12 +2192,14 @@
   const saveInst = async () => {
     if (ifState.saving) return;
     const val = (s2) => ((qa(s2) || {}).value || '').trim();
-    const server = val('.if-server'), tipo = val('.if-tipo') || 'HW', host = val('.if-host'), product = val('.if-product'), version = val('.if-version');
     const p = dash.params(); const vendor = ifState.vendor;
+    // dove il modello non si chiede (Windows Server) resta quello che c'era, o il nome del prodotto
+    const server = val('.if-server'), tipo = val('.if-tipo') || 'HW', host = val('.if-host'), version = val('.if-version');
+    const product = vk(vendor).model ? val('.if-product') : (ifState.product || vk(vendor).fixed || vendor);
     const g = invM();
     const rows = ok(g) ? g.data.filter((r) => r.client === p.client) : [];
     let err = '';
-    if (!server || !product || !version) err = T('Server, prodotto e versione sono obbligatori.');
+    if (!server || !product || !version) err = T('Compila tutti i campi con l\'asterisco.');
     else if (rows.some((r) => r.id !== ifState.editId && r.vendor === vendor && r.server === server && r.product === product)) err = T('Questa installazione esiste già.');
     else if (!act.db) err = T('Registro non disponibile.');
     if (err) { ifState.err = err; dash.draw('if_err'); return; }
@@ -2215,8 +2274,16 @@
       return;
     }
     if (rb) { event.stopPropagation(); rowAction(rb.dataset.act, rb.dataset.id, rb.dataset.kind); return; }
-    const b = event.target.closest('.inv-addinst');
-    if (b) { event.stopPropagation(); if (b.dataset.add === '__host') openHostForm(); else openInst(b.dataset.add); }
+    if (event.target.closest('.inv-addtile')) { event.stopPropagation(); openPick(); }
+  });
+  // scelta di che cosa aggiungere: host oppure un vendor; poi si apre il modulo giusto
+  const pickForm = document.getElementById('addpick');
+  const openPick = () => { if (act.canWrite && pickForm && !pickForm.open) pickForm.showModal(); };
+  if (pickForm) pickForm.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const t = event.target.closest('.inv-picktile');
+    if (t) { pickForm.close(); if (t.dataset.pick === '__host') openHostForm(); else openInst(t.dataset.pick); return; }
+    if (event.target === pickForm || event.target.closest('.ap-cancel')) pickForm.close();
   });
 
   const pageClienti = document.getElementById('pagina-clienti');
@@ -2295,13 +2362,13 @@
   const openVendor = (v) => { dash.setParams({view: 'vendor', vendor: v}); dash.setLink('fornitore'); };
   document.querySelectorAll('.inv [data-open]').forEach((card) => {
     card.addEventListener('click', (event) => {
-      if (event.target.closest('.inv-addinst') || event.target.closest('.col-act')) return;
+      if (event.target.closest('.col-act')) return;
       if (event.target.closest('#dettaglio.edit-on') && event.target.closest('tbody tr')) return; // in modifica la riga si modifica
       const row = event.target.closest('tr[data-host]');
       if (row) openHost(row.dataset.host); else openVendor(card.dataset.open);
     });
     card.addEventListener('keydown', (event) => {
-      if (event.target.closest('.inv-addinst') || event.target.closest('.col-act')) return;
+      if (event.target.closest('.col-act')) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         const row = event.target.closest('tr[data-host]');
@@ -2367,7 +2434,7 @@
 
   const kpi = (name) => dash.draw(name, (el) => {
     const g = invM();
-    el.textContent = ok(g) ? fmtInt(g.data.filter((r) => r.client === dash.params().client && r.vendor !== 'HPE iLO').length) : '—';
+    el.textContent = ok(g) ? fmtInt(g.data.filter((r) => r.client === dash.params().client).length) : '—'; // ogni host conta (è la riga «HPE iLO»)
   });
   kpi('k_installs');
 
@@ -2525,7 +2592,7 @@
     el.replaceChildren(...nodes, tip);
   });
 
-  // Versioni per vendor: nome del vendor, sotto le versioni e a destra il numero
+  // Panoramica del cliente: nome del vendor, sotto le versioni e a destra il numero
   dash.draw('d_vlist', (el) => {
     const g = invM();
     if (!ok(g)) { el.textContent = '—'; return; }
@@ -2616,9 +2683,22 @@
     }));
   });
 
+  // tipo di ogni vendor: come si chiama la macchina (firewall, server, host), come si chiama il campo «modello»
+  // (vuoto = non si chiede, es. Windows Server) e il tipo proposto (HW o VM)
+  const VK = {'Fortinet': {name: 'Firewall', model: 'Modello', tipo: 'HW'}, 'Palo Alto': {name: 'Firewall', model: 'Modello', tipo: 'HW'},
+    'SonicWall': {name: 'Firewall', model: 'Modello', tipo: 'HW'}, 'Windows Server': {name: 'Server', model: '', fixed: 'Windows Server', tipo: 'VM'},
+    'Linux': {name: 'Server', model: 'Distro', tipo: 'VM'}, 'Citrix': {name: 'Server', model: 'Modello', tipo: 'VM'},
+    'Veeam': {name: 'Server', model: 'Modello', tipo: 'VM'}, 'Broadcom ESXi': {name: 'Host', model: 'Modello', tipo: 'HW'},
+    'Proxmox': {name: 'Host', model: 'Modello', tipo: 'HW'}, 'Hyper-V': {name: 'Host', model: 'Modello', tipo: 'HW'}, 'HPE iLO': {name: 'Host', model: 'Modello', tipo: 'HW'}};
+  const vk = (v) => VK[v] || {name: 'Server', model: 'Modello', tipo: 'HW'};
+  Object.assign(DE, {'Nome firewall': 'Firewall-Name', 'Nome server': 'Servername', 'Nome host': 'Hostname', 'Modello': 'Modell', 'Distro': 'Distribution',
+    'Compila tutti i campi con l\'asterisco.': 'Bitte alle Felder mit Sternchen ausfüllen.'});
+  dash.draw('v_lname', (el) => { el.textContent = vk(dash.params().vendor).name; });
+  dash.draw('v_lmodel', (el) => { const m = vk(dash.params().vendor).model; el.hidden = !m; el.textContent = T(m || 'Modello'); });
+
   // --- pagina vendor (del cliente scelto) ---
-  const LOGOS = {'Fortinet': ['fortinet', '#EE3124'], 'Palo Alto': ['paloalto', '#F04E23'], 'Citrix': ['citrix', null],
-    'Windows Server': ['windows', '#0078D4'], 'SonicWall': ['sonicwall', '#FF791A'], 'Veeam': ['veeam', '#00B336'],
+  const LOGOS = {'Fortinet': ['fortinet', '#EE3124'], 'Palo Alto': ['paloalto', '#F04E23'], 'SonicWall': ['sonicwall', '#FF791A'],
+    'Windows Server': ['windows', '#0078D4'], 'Linux': ['linux', null], 'Citrix': ['citrix', null], 'Veeam': ['veeam', '#00B336'],
     'HPE iLO': ['hpe', '#01A982'], 'Broadcom ESXi': ['broadcom', '#E31837'], 'Proxmox': ['proxmox', '#E57000'], 'Hyper-V': ['hyperv', '#0078D4']};
   dash.draw('v_logo', (el) => {
     const l = LOGOS[dash.params().vendor];
@@ -2680,6 +2760,7 @@
       tr.dataset.key = r.id;
       if (HOST_CORR) { tr.dataset.host = r.host || r.server; tr.tabIndex = 0; }
       [r.server, r.tipo || '', r.product, r.version].forEach((t, i) => {
+        if (i === 2 && !vk(r.vendor).model) return;
         const td = document.createElement('td');
         td.textContent = t;
         if (i === 1) td.className = 'inv-tipo ' + (t === 'VM' ? 'inv-vm' : 'inv-hw');
@@ -2848,6 +2929,7 @@
       if (r.dismessa) cls.push('inv-dis');
       if (cls.length) tr.className = cls.join(' ');
       [r.server, r.tipo || '', r.product, r.version].forEach((t, i) => {
+        if (i === 2 && !vk(r.vendor).model) return;
         const td = document.createElement('td');
         td.textContent = t;
         if (i === 1) td.className = 'inv-tipo ' + (t === 'VM' ? 'inv-vm' : 'inv-hw');

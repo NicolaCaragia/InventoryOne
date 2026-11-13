@@ -1,4 +1,4 @@
-"""Dati dimostrativi (facoltativi): 30 clienti inventati per provare il servizio."""
+"""Dati dimostrativi (facoltativi): un cliente inventato per provare il servizio."""
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,16 +21,18 @@ def _load(name: str):
 
 
 def seed_demo(db: Session) -> dict:
-    """Carica 30 clienti di esempio con installazioni, host, attività. Non fa nulla se ci sono già clienti."""
+    """Carica un cliente di esempio con installazioni, host e attività. Non fa nulla se ci sono già clienti.
+    Il cliente è assegnato al primo amministratore; se non c'è ancora nessun amministratore, a un tecnico di esempio senza password."""
     if db.scalar(select(func.count()).select_from(Client)):
         return {"saltato": True}
     inv, hosts, acts = _load("inventory.json"), _load("hosts.json"), _load("activities.json")
+    owner = db.scalar(select(User).where(User.role == "admin", User.active.is_(True)).order_by(User.id))
     techs: dict[str, User] = {}
     clients: dict[str, Client] = {}
     for r in inv:
-        t = techs.get(r["collega"])
+        t = owner or techs.get(r["collega"])
         if not t:
-            # i tecnici di esempio sono utenti senza password: non possono accedere finché un amministratore non la imposta
+            # senza amministratore: un tecnico di esempio senza password (non può accedere finché non gliela si imposta)
             t = techs[r["collega"]] = db.scalar(select(User).where(func.lower(User.name) == r["collega"].lower())) or User(
                 email=tech_email(r["collega"]), name=r["collega"], role="tecnico", password_hash=None)
             db.add(t)

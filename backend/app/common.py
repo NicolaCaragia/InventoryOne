@@ -6,7 +6,9 @@ from sqlalchemy.orm import Session
 
 from .models import Client, Host, Installation
 
-VENDORS = ["Fortinet", "Palo Alto", "Citrix", "Windows Server", "SonicWall", "Veeam", "Broadcom ESXi", "Proxmox", "Hyper-V"]
+VENDORS = ["Fortinet", "Palo Alto", "SonicWall", "Windows Server", "Linux", "Citrix", "Veeam", "Broadcom ESXi", "Proxmox", "Hyper-V"]
+# vendor per cui il modello non si chiede: vale il nome del prodotto
+FIXED_PRODUCT = {"Windows Server": "Windows Server"}
 ILO_RE = re.compile(r"^iLO ([4-8]) (\S.{0,38})$")
 
 
