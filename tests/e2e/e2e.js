@@ -186,7 +186,10 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   console.log('Tecnico: modifica solo i suoi clienti');
   const rc = await browser.newContext({ viewport: { width: 1400, height: 900 } }); const r = await rc.newPage(); watch(r, 'tecnico'); await login(r, 'mario@example.com', 'Password-Valida-1');
   const rt = async (sel) => ((await r.locator(sel).first().innerText()) || '').replace(/\s+/g, ' ');
-  check('menu «Utenti e registro» nascosto', await r.evaluate(() => document.getElementById('nav-admin').hidden));
+  check('menu «Utenti e registro» non si vede', !(await r.locator('#nav-admin').isVisible()) && (await r.locator('[data-nav="utenti"]:visible').count()) === 0);
+  await r.goto(BASE + '/?page=utenti'); await r.waitForTimeout(800);
+  check('scrivendo l\'indirizzo a mano: nessuna pagina utenti, si torna alla panoramica', !(await r.locator('#pagina-utenti').isVisible()) && !/page=utenti/.test(r.url()) && (await r.locator('#pagina-panoramica').isVisible()), r.url());
+  check('il server rifiuta utenti e registro (403)', (await api(r, 'GET', '/api/users')) === 403 && (await api(r, 'GET', '/api/audit')) === 403);
   await r.goto(BASE + '/?page=clienti'); await r.waitForSelector('.inv-clients tbody tr');
   check('elenco clienti: niente «Aggiungi cliente» né «Abilita Modifica»', !(await r.locator('.inv-addcl').isVisible()) && !(await r.locator('#clienti .inv-editbtn').isVisible()));
   await r.goto(BASE + '/?page=clienti&client=301245-BERTOLI+MECCANICA&view=detail'); await r.waitForSelector('#d-windowsserver tbody tr');
