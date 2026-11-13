@@ -1,4 +1,7 @@
+<img src="backend/app/static/logo.svg" alt="" width="64" align="left">
+
 # InventoryOne — inventario tecnico dei clienti
+
 
 ## Cos'è
 

@@ -125,7 +125,7 @@ const login = async (page, email = 'admin@example.com', pw = 'Admin-Password-1')
   check('modifica disattivata', (await page.getAttribute('#clienti .inv-editbtn', 'aria-pressed')) === 'false');
 
   console.log('Menu, utenti, lingua');
-  check('nel menu non ci sono più Asset e Catalogo', (await page.locator('[data-nav="assets"], [data-nav="catalogo"]').count()) === 0 && (await page.locator('.inv-nav:first-child .inv-navitem').count()) === 3);
+  check('nel menu non ci sono più Asset e Catalogo', (await page.locator('[data-nav="assets"], [data-nav="catalogo"]').count()) === 0 && (await page.locator('.inv-nav:first-of-type .inv-navitem').count()) === 3);
   await page.click('[data-nav="utenti"]'); await page.waitForSelector('tbody[data-draw="us_audit"] tr');
   check('un solo elenco di utenti: non c\'è più la sezione «Tecnici» a parte', (await page.locator('#pagina-utenti h2').allInnerTexts()).join('|') === 'Utenti|Nuovo utente|Registro delle modifiche', await page.locator('#pagina-utenti h2').allInnerTexts());
   const f = page.locator('#pagina-utenti .us-form').first();
