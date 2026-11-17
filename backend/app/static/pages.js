@@ -92,7 +92,7 @@
     el.replaceChildren(
       h('span', {text: (u.name || u.email || '') + ' · ' + T(ROLE[u.role] || u.role || '')}),
       h('button', {type: 'button', class: 'inv-btn', text: T('Cambia password'), onclick: () => changePassword(null)}),
-      h('button', {type: 'button', class: 'inv-btn', text: T('Esci'), onclick: async () => { try { await api('POST', '/api/auth/logout'); } catch (e) { /* esce comunque */ } location.href = '/login'; }}));
+      h('button', {type: 'button', class: 'inv-btn', text: T('Esci'), onclick: async () => { try { await api('POST', '/api/auth/logout'); } catch (e) { /* esce comunque */ } location.href = 'login'; }}));
   });
 
   // ===================================================================

@@ -13,8 +13,9 @@
       const m = document.cookie.match(/(?:^|;\s*)csrf=([^;]+)/);
       opt.headers['X-CSRF-Token'] = m ? decodeURIComponent(m[1]) : '';
     }
-    const r = await fetch(url, opt);
-    if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search); throw Object.assign(new Error('Accesso richiesto'), {status: 401}); }
+    // percorso relativo alla pagina: funziona sia alla radice sia dietro un prefisso (es. /inventoryone/)
+    const r = await fetch(url.replace(/^\//, ''), opt);
+    if (r.status === 401) { location.href = 'login?next=' + encodeURIComponent(location.pathname + location.search); throw Object.assign(new Error('Accesso richiesto'), {status: 401}); }
     if (!r.ok) {
       let msg = r.statusText;
       try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch (e) { /* senza corpo */ }
