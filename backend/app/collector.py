@@ -4,6 +4,8 @@ Per ogni rapporto non ancora elaborato:
 - il cliente si cerca per codice; se non esiste si crea (nome dal webhook, senza tecnico: lo assegna un amministratore);
 - ogni macchina si riconosce dal numero di serie nello stesso cliente (o, se manca, da vendor e nome): nuova → si crea,
   esistente → si aggiornano versione, modello, ultimo contatto…; ogni cambio di versione va nello storico;
+- un Windows Server diventa anche un'installazione «Windows Server» (versione «2025 · 26100.4349», tipo VM/HW),
+  così compare nella scheda del cliente e nella Panoramica; una riga inserita a mano con lo stesso nome si aggiorna;
 - un rapporto più vecchio dell'ultimo già visto per quella macchina non sovrascrive i dati più recenti;
 - il rapporto si segna come elaborato (processed_at); eventuali problemi finiscono in process_error, senza bloccare gli altri.
 
@@ -22,7 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .deps import audit
-from .models import MACHINE_KINDS, Client, CollectorReport, Machine, MachineVersion
+from .models import MACHINE_KINDS, Client, CollectorReport, Installation, Machine, MachineVersion
 
 log = logging.getLogger("inventoryone.collector")
 CODE_RE = re.compile(r"^[A-Za-z0-9]{3,12}$")
@@ -63,6 +65,57 @@ def _find(db: Session, client: Client, vendor: str, name: str, serial: str) -> M
                                          Machine.vendor == vendor, func.lower(Machine.name) == name.lower()))
 
 
+# Windows Server: numero di build → anno, come lo scrive l'inventario
+SERVER_BUILDS = {14393: "2016", 17763: "2019", 20348: "2022", 26100: "2025"}
+
+
+def windows_server_version(version: str, extra: dict) -> str | None:
+    """«2025 · 26100.4349» da «10.0.26100.4349»; None se non è un Windows Server riconoscibile."""
+    parts = version.split(".")
+    if len(parts) < 3 or parts[0] != "10" or not parts[2].isdigit():   # formato di Windows: 10.0.<build>.<patch>
+        return None
+    build = int(parts[2])
+    year = SERVER_BUILDS.get(build)
+    if not year:   # build che non conosciamo: l'anno dal nome del sistema operativo («Windows Server 2028 …»)
+        m = re.search(r"Server (20\d\d)\b", str(extra.get("os", "")))
+        year = m.group(1) if m else None
+    if not year:
+        return None
+    patch = f"{build}.{parts[3]}" if len(parts) > 3 and parts[3].isdigit() else str(build)
+    return f"{year} · {patch}"
+
+
+def _sync_installation(db: Session, client: Client, mac: Machine, who) -> None:
+    """Un Windows Server visto dall'agent diventa (o aggiorna) l'installazione «Windows Server» con lo stesso nome:
+    così compare nella scheda del cliente e nella Panoramica come le installazioni inserite a mano."""
+    if mac.vendor != "Microsoft" or mac.kind != "server":
+        return
+    version = windows_server_version(mac.version, mac.extra or {})
+    if not version:
+        return
+    server = mac.name.upper()[:60]
+    tipo = "VM" if (mac.extra or {}).get("virtual") else "HW"
+    inst = db.scalar(select(Installation).where(Installation.client_id == client.id, Installation.vendor == "Windows Server",
+                                                Installation.product == "Windows Server", func.upper(Installation.server) == server))
+    if inst is None:
+        inst = Installation(client=client, vendor="Windows Server", product="Windows Server", version=version, server=server, tipo=tipo)
+        db.add(inst)
+        db.flush()
+        audit(db, who, "crea", "installation", inst.id, f"{client.full} · Windows Server {version} su {server} (dall'agent)")
+        return
+    if inst.status == "dismesso":
+        return
+    changes = []
+    if inst.version != version:
+        changes.append(f"versione {inst.version} → {version}")
+        inst.version = version
+    if inst.tipo != tipo:
+        changes.append(f"tipo {inst.tipo} → {tipo}")
+        inst.tipo = tipo
+    if changes:
+        audit(db, who, "modifica", "installation", inst.id, f"{client.full} · Windows Server su {server}: " + ", ".join(changes) + " (dall'agent)")
+
+
 def process_report(db: Session, r: CollectorReport) -> list[str]:
     """Applica un rapporto all'inventario. Restituisce gli avvisi (righe ignorate e simili)."""
     who = SimpleNamespace(email=f"agent:{_txt(r.client_code, 12)}")
@@ -96,6 +149,7 @@ def process_report(db: Session, r: CollectorReport) -> list[str]:
             db.flush()
             db.add(MachineVersion(machine_id=mac.id, at=seen, old_version="", new_version=version, report_id=r.id))
             audit(db, who, "crea", "machine", mac.id, f"{client.full} · {vendor} {name} {version} (dall'agent)")
+            _sync_installation(db, client, mac, who)
             continue
         if seen < _utc(mac.last_seen):
             continue  # rapporto più vecchio di quello già applicato: non si torna indietro
@@ -108,6 +162,8 @@ def process_report(db: Session, r: CollectorReport) -> list[str]:
         if version != old:
             db.add(MachineVersion(machine_id=mac.id, at=seen, old_version=old, new_version=version, report_id=r.id))
             audit(db, who, "modifica", "machine", mac.id, f"{client.full} · {vendor} {name}: versione {old or '—'} → {version or '—'}")
+        if mac.status != "dismesso":
+            _sync_installation(db, client, mac, who)
     return warnings
 
 

@@ -143,3 +143,51 @@ def test_api_machines_versions_and_status(admin):
     assert tec.login("lettore.macchine@example.com", "Password-Valida-1").status_code == 200
     assert tec.get("/api/machines?client=888007").status_code == 200      # i tecnici vedono le macchine
     assert tec.get("/api/collector/status").status_code == 403            # lo stato è per gli amministratori
+
+
+# ---------- Windows Server → installazione «Windows Server» (scheda cliente e Panoramica)
+def installations_of(code):
+    from app.models import Installation
+    with SessionLocal() as db:
+        c = db.scalar(select(Client).where(Client.code == code))
+        return list(db.scalars(select(Installation).where(Installation.client_id == c.id, Installation.vendor == "Windows Server")))
+
+
+def test_windows_server_becomes_installation(admin):
+    from app.collector import windows_server_version
+    assert windows_server_version("10.0.26100.4349", {}) == "2025 · 26100.4349"
+    assert windows_server_version("10.0.20348.2849", {}) == "2022 · 20348.2849"
+    assert windows_server_version("10.0.17763.6532", {}) == "2019 · 17763.6532"
+    assert windows_server_version("10.0.99999.1", {"os": "Microsoft Windows Server 2028 Standard"}) == "2028 · 99999.1"
+    assert windows_server_version("7.4.5", {}) is None
+
+    insert("888101", "Installazioni Srl", [win(name="ws2025-lab", version="10.0.26100.4349", extra={"virtual": True}),
+                                           win(name="PC-UFFICIO", serial="PC-1", kind="workstation", version="10.0.26200.9974")])
+    run()
+    (inst,) = installations_of("888101")              # il PC non diventa un'installazione
+    assert (inst.server, inst.version, inst.tipo, inst.product) == ("WS2025-LAB", "2025 · 26100.4349", "VM", "Windows Server")
+    row = next(r for r in admin.get("/api/datasets/inventory").json() if r["server"] == "WS2025-LAB")
+    assert row["client"] == "888101-INSTALLAZIONI SRL" and row["version"] == "2025 · 26100.4349"   # come lo vede l'interfaccia
+
+    # nuova patch: si aggiorna la stessa riga
+    insert("888101", "Installazioni Srl", [win(name="WS2025-LAB", version="10.0.26100.4652", extra={"virtual": True})],
+           at=T0 + timedelta(days=30))
+    run()
+    (inst,) = installations_of("888101")
+    assert inst.version == "2025 · 26100.4652"
+
+
+def test_manual_installation_is_adopted_and_dismissed_stays(admin):
+    assert admin.post("/api/clients", {"code": "888102", "name": "Manuale Srl", "technician": "Admin"}).status_code == 201
+    r = admin.post("/api/installations", {"client": "888102", "vendor": "Windows Server", "version": "2022", "server": "srv-sql01", "tipo": "HW"})
+    assert r.status_code == 201, r.text
+    insert("888102", "Manuale Srl", [win(name="SRV-SQL01", version="10.0.20348.2849", extra={"virtual": True})])
+    run()
+    (inst,) = installations_of("888102")              # la riga a mano viene aggiornata, non duplicata
+    assert inst.version == "2022 · 20348.2849" and inst.tipo == "VM"
+
+    assert admin.post(f"/api/installations/i{inst.id}/dismiss").status_code == 200
+    insert("888102", "Manuale Srl", [win(name="SRV-SQL01", version="10.0.20348.3000", extra={"virtual": True})], at=T0 + timedelta(days=1))
+    run()
+    (inst,) = installations_of("888102")
+    assert inst.status == "dismesso" and inst.version == "2022 · 20348.2849"   # dismessa: resta com'è
