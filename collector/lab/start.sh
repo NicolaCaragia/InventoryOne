@@ -31,6 +31,8 @@ if [ ! -d $PGDATA/data ]; then
   runuser -u postgres -- $PGBIN/initdb -D $PGDATA/data -U postgres --auth-local=trust --auth-host=scram-sha-256 >/dev/null
 fi
 runuser -u postgres -- $PGBIN/pg_ctl -D $PGDATA/data -o "-p 55432 -k $PGDATA -c listen_addresses=127.0.0.1" -l $PGDATA/log -w start >/dev/null
+# niente avvisi «esiste già» a ogni avvio: solo warning ed errori (runuser -u mantiene l'ambiente)
+export PGOPTIONS='-c client_min_messages=warning'
 PSQL="runuser -u postgres -- psql -h $PGDATA -p 55432 -X -q"
 $PSQL -tAc "select 1 from pg_database where datname='inventoryone'" | grep -q 1 || $PSQL -c "create database inventoryone"
 $PSQL -tAc "select 1 from pg_roles where rolname='inventoryone'" | grep -q 1 || $PSQL -c "create role inventoryone login"   # come l'utente di InventoryOne

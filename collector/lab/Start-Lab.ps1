@@ -32,7 +32,7 @@ foreach ($t in '.token-agent', '.password-db') {
 }
 
 # agent aggiornato dal branch agent-automation (senza git, credenziali, log e configurazione)
-& robocopy.exe $AgentSource $Agent /MIR /XD .git secrets logs __pycache__ /XF .git config.json agent-id /NFL /NDL /NJH /NJS /NP | Out-Null
+& robocopy.exe $AgentSource $Agent /MIR /XD .git secrets logs in-arrivo __pycache__ /XF .git config.json agent-id /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copia dell'agent non riuscita (robocopy $LASTEXITCODE)" }
 @'
 {

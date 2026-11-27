@@ -20,7 +20,9 @@ rete interna e non è esposto.
 │ inventoryone-forwarder   legge l'archivio, inserisce nel database, ricorda fin dove è arrivato    │
 └───┼───────────────────────────────────────────────────────────────────────────────────────────────┘
     ▼  PostgreSQL 5432 (rete interna), utente inventoryone_collector: può solo inserire
- VM ToolsCloud: database inventoryone, tabella collector_reports  →  InventoryOne li elabora (Macchine)
+ VM ToolsCloud: database inventoryone, tabella collector_reports
+    ▼  InventoryOne li elabora ogni minuto: crea il cliente se manca, aggiorna Macchine e installazioni
+ scheda del cliente, Panoramica (vedi README principale, «Dati dagli agent»)
 ```
 
 ## Perché l'archivio e il forwarder
@@ -101,6 +103,21 @@ e nel database finiscono codice e nome del webhook. L'agent invia anche il codic
 coincide (per esempio un config copiato da un altro cliente) il rapporto si inserisce comunque, il forwarder lo
 segnala nel log e nella riga resta `agent_client` diverso da `client_code`.
 
+Se il cliente non esiste ancora in InventoryOne, InventoryOne lo **crea da solo** al primo rapporto (codice e nome
+del webhook, nessun tecnico assegnato). Il webhook è quindi l'autorizzazione: sono i clienti creati qui che possono
+inviare.
+
+**Ogni cliente è un file**: `/etc/tornado_webhook_collector/webhooks/inv-<CODICE>.json` (codice in `id` e `client`,
+nome in `client_name`, `token`). Tutti i token: `sudo grep -H '"token"' /etc/tornado_webhook_collector/webhooks/*.json`
+(sono segreti: chi ha il token invia a nome di quel cliente). Per modificarne uno a mano:
+```bash
+sudo vim /etc/tornado_webhook_collector/webhooks/inv-ACME01.json     # il codice, se cambia, in id, client e nome del file
+python3 -m json.tool /etc/tornado_webhook_collector/webhooks/inv-ACME01.json >/dev/null && echo ok
+sudo systemctl restart tornado-webhook-collector                      # Tornado legge i webhook solo all'avvio
+```
+Attenzione: Tornado prova a leggere come webhook **ogni file** di quella cartella. Riavvialo solo dopo aver chiuso
+vim (il file temporaneo `.swp` lo farebbe fallire) e non lasciarci copie o altri file.
+
 ## Dove sta ogni cosa
 
 | Percorso | Contenuto |
@@ -159,6 +176,11 @@ cd collector\lab
 
 ## Da fare
 
-- in InventoryOne: leggere `collector_reports` e aggiornare la tabella Macchine
-- nell'agent: controllo dell'impronta del certificato (pinning), per i clienti veri
-- `install.sh` provato su una VM vera
+- nell'agent: controllo dell'impronta del certificato (pinning), per i clienti veri; oggi in laboratorio il
+  certificato si importa tra le radici attendibili del server di management (README dell'agent)
+- in InventoryOne: una pagina «Macchine» (oggi si vedono le installazioni Windows Server, non le altre macchine)
+
+Provato: `install.sh` sulla VM del laboratorio (Debian 12, 10.254.254.71), con la consegna nel PostgreSQL di
+ToolsCloud. Corretto dopo la prima installazione: Caddy non poteva leggere il certificato (cartella
+`/etc/inventoryone-collector` ora a 751); su una VM installata prima basta `sudo chmod 751 /etc/inventoryone-collector`
+e `sudo systemctl restart caddy`.

@@ -230,6 +230,48 @@ L'interfaccia è provata in modo automatico con **Chromium** (Chrome, Edge), **F
 
 Il servizio parte **vuoto**. L'importazione da Excel/CSV non c'è ancora: è il primo passo consigliato se hai già un inventario in un foglio.
 
+## Dati dagli agent (inventario automatico)
+
+I dati possono arrivare da soli, dagli **agent** installati presso i clienti:
+
+```
+agent sul server di management del cliente (branch agent-automation)
+   │  HTTPS
+   ▼
+VM collector (cartella collector/: Caddy, Tornado, archivio, forwarder)
+   │  PostgreSQL, utente inventoryone_collector (può solo inserire)
+   ▼
+tabella collector_reports  ──►  InventoryOne la elabora ogni minuto  ──►  clienti, macchine, installazioni
+```
+
+Ogni rapporto non ancora elaborato (`processed_at` vuoto):
+- **cliente**: si cerca per codice; se non esiste **si crea** con il nome del webhook, in maiuscolo, **senza tecnico**
+  (lo assegna un amministratore); nel registro risulta creato da `agent:<CODICE>`;
+- **macchine** (tabella `machines`): riconosciute dal numero di serie nello stesso cliente, o da vendor e nome se manca;
+  nuove → si creano, esistenti → si aggiornano; ogni cambio di versione va nello storico (`machine_versions`);
+- **Windows Server** → anche un'installazione «Windows Server» con versione **anno · rilascio · build.patch**
+  (es. `2025 · 24H2 · 26100.4349`) e tipo VM/HW: compare nella scheda del cliente, nella Panoramica e nei filtri come
+  le righe inserite a mano. Una riga a mano con lo stesso nome di server si aggiorna (non si duplica); una riga
+  dismessa resta com'è; i PC non diventano installazioni;
+- un rapporto più vecchio dell'ultimo già visto non sovrascrive i dati; un rapporto con problemi si segna
+  (`process_error`) e non blocca gli altri.
+
+| Cosa | Dove |
+|---|---|
+| Ogni quanto elaborare | `COLLECTOR_POLL_SECONDS` in `/etc/inventoryone/inventoryone.env` (predefinito 60; 0 = solo a mano) |
+| Elaborare subito, a mano | `cd /opt/inventoryone/backend && sudo -u inventoryone bash -c 'set -a; . /etc/inventoryone/inventoryone.env; set +a; /opt/inventoryone/venv/bin/python -m app.cli process-collector'` |
+| Rapporti e problemi | `GET /api/collector/status` (amministratori) |
+| Macchine e storico | `GET /api/machines?client=CODICE`, `GET /api/machines/<id>/versions` |
+
+**Prima volta su un server dove la VM collector scrive già** (tabella creata da `collector/sql/collector-reports.sql`):
+prima di aggiornare InventoryOne, come amministratore di PostgreSQL:
+```bash
+sudo -u postgres psql -d inventoryone -c "ALTER TABLE collector_reports ADD COLUMN IF NOT EXISTS process_error text; ALTER TABLE collector_reports OWNER TO inventoryone; GRANT SELECT, UPDATE ON collector_reports TO inventoryone;"
+```
+(oppure rilanciare lo script SQL aggiornato). Senza, l'aggiornamento si ferma con un messaggio che lo spiega.
+
+Installazione della VM collector: [collector/README.md](collector/README.md). L'agent sta nel branch `agent-automation`.
+
 ## Accesso con Office 365 / Active Directory (prossimo passo)
 
 L'accesso è già separato dal resto: la tabella `users` ha i campi `auth_provider` (`local`, poi `entra` o `ldap`) e `external_id`, e il ruolo resta gestito qui. Per attivarlo servono:
@@ -253,7 +295,7 @@ Quando vuoi, mi dai questi dati e lo aggiungo: gli utenti locali restano come ac
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q                                                # 19 test su SQLite
+pytest -q                                                # 28 test su SQLite
 DATABASE_URL=postgresql://utente:pwd@host/db pytest -q   # gli stessi su PostgreSQL (database vuoto)
 DEV_MODE=1 AUTO_CREATE_TABLES=1 SEED_DEMO=1 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Admin-Password-1 \
   uvicorn app.main:app --reload --port 8765                # http://localhost:8765
@@ -272,11 +314,12 @@ Nuova migrazione dopo aver cambiato `models.py`: `alembic revision --autogenerat
 ## Struttura
 
 ```
-backend/app/        applicazione (models, routers, security, seed; static/ = interfaccia)
+backend/app/        applicazione (models, routers, security, seed; collector.py = rapporti degli agent; static/ = interfaccia)
 backend/alembic/    migrazioni del database
 backend/tests/      test automatici del server
 tests/e2e/          prove dell'interfaccia con Chromium (Playwright)
 tests/browsers/     prove con Firefox e WebKit (Selenium)
 deploy/             servizio di sistema (systemd) e modello di configurazione di Caddy
 scripts/            installazione guidata, backup, ripristino, gestione amministratori
+collector/          VM collector: Caddy, Tornado, archivio, forwarder, script SQL, laboratorio in WSL
 ```
