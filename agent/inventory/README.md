@@ -3,6 +3,42 @@
 Un agent per cliente, su un **server di management Windows**. Non sta sugli apparati: li interroga lui
 (API, SNMP, WinRM, SSH…) lanciando degli **script**, e manda tutti i risultati in un unico rapporto a Tornado.
 
+## L'idea
+
+Oggi l'inventario di InventoryOne si compila a mano. L'obiettivo è che si aggiorni da solo: per ogni cliente,
+quali apparati ci sono e con quale versione, senza scriverlo.
+
+```
+ Rete del cliente                                    DMZ                        Rete interna
+┌──────────────────────────────────────────┐
+│ Firewall (Fortinet, PA, SonicWall) ◄ API │
+│ ESXi / vCenter / Proxmox           ◄ API │   HTTPS, solo in uscita
+│ Server Windows / Hyper-V         ◄ WinRM │ ─────────────────────► Tornado ─────────► InventoryOne
+│ Server Linux                       ◄ SSH │   un webhook e un       webhook collector   tabella Macchine
+│ iLO                            ◄ Redfish │   token per cliente     + regola            storico versioni
+│        ▲                                 │                                             dashboard / ToolsCloud
+│  agent.ps1 + scripts\ (questa cartella)  │
+│  sul server di management                │
+└──────────────────────────────────────────┘
+```
+
+- **Un agent per cliente**, installato a mano sul server di management. Sugli apparati non si installa niente.
+- **L'agent è solo un esecutore**: cosa interrogare e come sta in `config.json` e negli script. Per un vendor nuovo
+  si aggiunge uno script, l'agent resta uguale.
+- **Script in Python** per i vendor (API, SNMP, SSH: librerie pronte e molti plugin esistenti), **PowerShell** per
+  le cose di Windows. Python è **portabile**, dentro la cartella: sul server non si installa niente.
+- **Le credenziali non lasciano mai il server del cliente**: cifrate lì, passate agli script solo in memoria.
+- **Tornado** (webhook collector) è l'unica cosa esposta su Internet, in DMZ; InventoryOne resta in rete interna.
+- In **InventoryOne** i dati vanno in una tabella **Macchine** (riconosciute dal numero di serie), con lo storico
+  delle versioni e gli apparati che non rispondono.
+- Primo vendor: **Fortinet**.
+
+Stato: in questo branch c'è **lo scheletro dell'agent** (esecutore, configurazione, credenziali, contratto degli
+script, Python portabile, esempi). Mancano gli script dei vendor, la parte Tornado e la parte InventoryOne
+(vedi «Da fare» in fondo).
+
+## La cartella
+
 ```
 inventory\
 ├── agent.ps1               l'esecutore: legge config.json, lancia gli script, raccoglie, invia
