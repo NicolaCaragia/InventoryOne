@@ -53,7 +53,8 @@ function Write-Log([string]$Level, [string]$Message) {
     $log = Join-Path $LogsDir 'agent.log'
     if ((Test-Path $log) -and (Get-Item $log).Length -gt 2MB) { Move-Item $log "$log.1" -Force }
     Add-Content -Path $log -Value $line -Encoding UTF8
-    if ($Level -eq 'ERROR') { Write-Host $line -ForegroundColor Red } elseif ($Level -eq 'WARN') { Write-Host $line -ForegroundColor Yellow } else { Write-Verbose $line }
+    # avvisi ed errori su stderr: stdout resta pulito (con -DryRun contiene solo il JSON del rapporto)
+    if ($Level -ne 'INFO') { [Console]::Error.WriteLine($line) } else { Write-Verbose $line }
 }
 
 # ======================================================================= credenziali (DPAPI, ambito macchina)
@@ -278,6 +279,7 @@ try {
             foreach ($c in $cfg.checks) {
                 if ($c.PSObject.Properties['enabled'] -and $c.enabled -eq $false) { continue }
                 $res = [ordered]@{ name = [string]$c.name; script = [string]$c.script; ok = $false; ms = 0; machines = 0; error = '' }
+                $sw = [Diagnostics.Stopwatch]::StartNew()
                 try {
                     $r = Invoke-CheckScript $cfg $c $defTimeout
                     $res.ms = $r.Ms
@@ -293,6 +295,7 @@ try {
                     $res.machines = @($machines | Where-Object check -eq $c.name).Count
                     Write-Log 'INFO' ("Check {0}: {1} macchine in {2} ms" -f $c.name, $res.machines, $res.ms)
                 } catch {
+                    $res.ms = [int]$sw.Elapsed.TotalMilliseconds
                     $res.error = $_.Exception.Message.Substring(0, [Math]::Min(500, $_.Exception.Message.Length))
                     Write-Log 'WARN' ("Check {0}: {1}" -f $c.name, $res.error)
                 }
@@ -312,8 +315,8 @@ try {
             $report | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $LogsDir 'last-report.json') -Encoding UTF8
             $failed = @($results | Where-Object { -not $_.ok }).Count
             if ($DryRun) {
-                $report | ConvertTo-Json -Depth 10
-                Write-Host ("--- {0} check, {1} falliti, {2} macchine (non inviato: -DryRun)" -f $results.Count, $failed, $machines.Count)
+                [Console]::Out.WriteLine(($report | ConvertTo-Json -Depth 10))
+                [Console]::Error.WriteLine(("--- {0} check, {1} falliti, {2} macchine (non inviato: -DryRun)" -f $results.Count, $failed, $machines.Count))
                 exit 0
             }
             Send-Report $cfg $json
