@@ -70,7 +70,8 @@ SERVER_BUILDS = {14393: "2016", 17763: "2019", 20348: "2022", 26100: "2025"}
 
 
 def windows_server_version(version: str, extra: dict) -> str | None:
-    """«2025 · 26100.4349» da «10.0.26100.4349»; None se non è un Windows Server riconoscibile."""
+    """«2025 · 24H2 · 26100.4349» da «10.0.26100.4349» e rilascio «24H2» (senza rilascio: «2025 · 26100.4349»);
+    None se non è un Windows Server riconoscibile."""
     parts = version.split(".")
     if len(parts) < 3 or parts[0] != "10" or not parts[2].isdigit():   # formato di Windows: 10.0.<build>.<patch>
         return None
@@ -82,6 +83,10 @@ def windows_server_version(version: str, extra: dict) -> str | None:
     if not year:
         return None
     patch = f"{build}.{parts[3]}" if len(parts) > 3 and parts[3].isdigit() else str(build)
+    # rilascio letto dall'agent: «24H2», «21H2» (DisplayVersion) o «1809», «1607» (ReleaseId); altro si ignora
+    release = str(extra.get("release") or "").strip().upper()
+    if re.fullmatch(r"\d{2}H[12]|\d{4}", release):
+        return f"{year} · {release} · {patch}"
     return f"{year} · {patch}"
 
 

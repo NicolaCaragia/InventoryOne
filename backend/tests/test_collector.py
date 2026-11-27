@@ -160,21 +160,26 @@ def test_windows_server_becomes_installation(admin):
     assert windows_server_version("10.0.17763.6532", {}) == "2019 · 17763.6532"
     assert windows_server_version("10.0.99999.1", {"os": "Microsoft Windows Server 2028 Standard"}) == "2028 · 99999.1"
     assert windows_server_version("7.4.5", {}) is None
+    # con il rilascio letto dall'agent
+    assert windows_server_version("10.0.26100.4349", {"release": "24H2"}) == "2025 · 24H2 · 26100.4349"
+    assert windows_server_version("10.0.20348.2849", {"release": "21h2"}) == "2022 · 21H2 · 20348.2849"
+    assert windows_server_version("10.0.17763.6532", {"release": "1809"}) == "2019 · 1809 · 17763.6532"
+    assert windows_server_version("10.0.26100.4349", {"release": "<script>"}) == "2025 · 26100.4349"   # valori strani: ignorati
 
-    insert("888101", "Installazioni Srl", [win(name="ws2025-lab", version="10.0.26100.4349", extra={"virtual": True}),
+    insert("888101", "Installazioni Srl", [win(name="ws2025-lab", version="10.0.26100.4349", extra={"virtual": True, "release": "24H2"}),
                                            win(name="PC-UFFICIO", serial="PC-1", kind="workstation", version="10.0.26200.9974")])
     run()
     (inst,) = installations_of("888101")              # il PC non diventa un'installazione
-    assert (inst.server, inst.version, inst.tipo, inst.product) == ("WS2025-LAB", "2025 · 26100.4349", "VM", "Windows Server")
+    assert (inst.server, inst.version, inst.tipo, inst.product) == ("WS2025-LAB", "2025 · 24H2 · 26100.4349", "VM", "Windows Server")
     row = next(r for r in admin.get("/api/datasets/inventory").json() if r["server"] == "WS2025-LAB")
-    assert row["client"] == "888101-INSTALLAZIONI SRL" and row["version"] == "2025 · 26100.4349"   # come lo vede l'interfaccia
+    assert row["client"] == "888101-INSTALLAZIONI SRL" and row["version"] == "2025 · 24H2 · 26100.4349"   # come lo vede l'interfaccia
 
     # nuova patch: si aggiorna la stessa riga
-    insert("888101", "Installazioni Srl", [win(name="WS2025-LAB", version="10.0.26100.4652", extra={"virtual": True})],
+    insert("888101", "Installazioni Srl", [win(name="WS2025-LAB", version="10.0.26100.4652", extra={"virtual": True, "release": "24H2"})],
            at=T0 + timedelta(days=30))
     run()
     (inst,) = installations_of("888101")
-    assert inst.version == "2025 · 26100.4652"
+    assert inst.version == "2025 · 24H2 · 26100.4652"
 
 
 def test_manual_installation_is_adopted_and_dismissed_stays(admin):
