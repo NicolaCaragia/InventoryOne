@@ -33,12 +33,16 @@ param(
     [Parameter(ParameterSetName = 'AddSecret')][switch]$Token,
     [Parameter(ParameterSetName = 'RemoveSecret', Mandatory)][ValidatePattern('^[A-Za-z0-9._-]{1,64}$')][string]$RemoveSecret,
     [Parameter(ParameterSetName = 'ListSecrets', Mandatory)][switch]$ListSecrets,
+    [Parameter(ParameterSetName = 'Listen', Mandatory)][switch]$Listen,
+    [Parameter(ParameterSetName = 'Forward', Mandatory)][string]$ForwardFile,
+    [Parameter(ParameterSetName = 'SetupListener', Mandatory)][switch]$SetupListener,
     [string]$ConfigPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.1.0'
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path   # in PowerShell 5.1 $PSScriptRoot è vuoto nei parametri
+$AgentVersion = '0.2.0'
+$AgentScript = $MyInvocation.MyCommand.Path
+$Root = Split-Path -Parent $AgentScript   # in PowerShell 5.1 $PSScriptRoot è vuoto nei parametri
 if (-not $ConfigPath) { $ConfigPath = Join-Path $Root 'config.json' }
 $ScriptsDir = Join-Path $Root 'scripts'
 $SecretsDir = Join-Path $Root 'secrets'
@@ -187,6 +191,7 @@ function Read-CheckOutput([string]$Stdout) {
 function Read-Config {
     if (-not (Test-Path $ConfigPath)) { throw "Configurazione non trovata: $ConfigPath (parti da config.example.json)" }
     $cfg = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($cfg.send.to -and [string]$cfg.send.to -notin 'collector', 'satellite') { throw 'config.json: "send.to" deve essere "collector" (predefinito) o "satellite"' }
     if ($cfg.client -isnot [pscustomobject]) { throw 'config.json: "client" deve essere { "code": "ACME01", "name": "Nome del cliente" }' }
     if ([string]$cfg.client.code -notmatch '^[A-Za-z0-9]{3,12}$') { throw 'config.json: "client.code" deve essere il codice cliente di InventoryOne (3-12 lettere o numeri)' }
     $name = ([string]$cfg.client.name).Trim()
@@ -241,6 +246,159 @@ function Send-Report($Cfg, [string]$ReportJson) {
     throw 'Invio non riuscito dopo 3 tentativi'
 }
 
+# ======================================================================= satellite e agenti
+# Un «agente» (send.to = "satellite") manda il suo rapporto al satellite: HTTP sulla porta del satellite, senza token.
+# Il «satellite» (sezione "satellite" nel config) lo riceve, lo salva in in-arrivo\ e lo inoltra subito al collector
+# con il proprio token: verso il collector invia sempre e solo il satellite.
+$InboxDir = Join-Path $Root 'in-arrivo'
+
+function Send-ToSatellite($Cfg, [string]$ReportJson) {
+    $url = [string]$Cfg.send.url
+    if ($url -notmatch '^https?://[^/]+(/.*)?$') { throw 'config.json: "send.url" deve essere l''indirizzo del satellite, es. http://srv-mgmt:5660/report' }
+    $body = [Text.Encoding]::UTF8.GetBytes($ReportJson)
+    foreach ($wait in 0, 30, 120) {
+        Start-Sleep -Seconds $wait
+        try {
+            $r = Invoke-WebRequest -Uri $url -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -UseBasicParsing -TimeoutSec 60
+            Write-Log 'INFO' ("Rapporto inviato al satellite ({0} byte): risposta {1}" -f $body.Length, $r.StatusCode)
+            return
+        } catch {
+            $code = $null
+            if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+            if ($code -in 400, 404, 405, 413) { throw "Rapporto rifiutato dal satellite (HTTP $code): controlla send.url" }
+            Write-Log 'WARN' ("Invio al satellite non riuscito ({0}): {1}" -f $code, $_.Exception.Message)
+        }
+    }
+    throw 'Invio al satellite non riuscito dopo 3 tentativi'
+}
+
+function Test-AgentReport($Rep) {
+    # quello che accetta il satellite da un agente: piccolo e nel formato del contratto
+    if ($Rep -isnot [pscustomobject]) { throw 'non è un rapporto (oggetto JSON)' }
+    if ([string]$Rep.agent.host -notmatch '^[A-Za-z0-9._-]{1,64}$') { throw 'manca agent.host o non è un nome di computer' }
+    if ($null -eq $Rep.PSObject.Properties['machines']) { throw 'manca "machines"' }
+    if (@($Rep.machines).Count -gt 500) { throw 'troppe macchine (massimo 500)' }
+    foreach ($m in @($Rep.machines)) {
+        if ($m -isnot [pscustomobject] -or -not $m.kind -or -not $m.vendor -or -not $m.name) { throw 'una macchina senza kind, vendor o name' }
+    }
+}
+
+function Send-Forward($Cfg, [string]$File) {
+    # «prenota» il file rinominandolo: se un altro inoltro lo ha già preso, non parte due volte
+    $sending = [IO.Path]::ChangeExtension($File, '.invio')
+    try { Move-Item -LiteralPath $File -Destination $sending -ErrorAction Stop } catch { return }
+    try {
+        $in = Get-Content -LiteralPath $sending -Raw -Encoding UTF8 | ConvertFrom-Json
+        $child = $in.report
+        Test-AgentReport $child
+        $host_ = [string]$child.agent.host
+        $checks = foreach ($c in @($child.checks)) {
+            [ordered]@{ name = ("{0}: {1}" -f $host_, $c.name); script = [string]$c.script; ok = [bool]$c.ok; ms = [int]$c.ms; machines = [int]$c.machines; error = [string]$c.error }
+        }
+        $report = [ordered]@{
+            schema   = 1
+            # l'host è quello dell'agente che ha letto le macchine; «via» è il satellite che le inoltra
+            agent    = [ordered]@{ id = [string]$child.agent.id; version = [string]$child.agent.version; host = $host_
+                                   via = [ordered]@{ id = Get-AgentId; host = $env:COMPUTERNAME; version = $AgentVersion; received = [string]$in.received_at; from_ip = [string]$in.source_ip } }
+            client   = [ordered]@{ code = [string]$Cfg.client.code; name = ([string]$Cfg.client.name).Trim() }   # il cliente è quello del satellite
+            started  = [string]$child.started
+            finished = [string]$child.finished
+            machines = @($child.machines)
+            checks   = @($checks)
+        }
+        Send-Report $Cfg ($report | ConvertTo-Json -Depth 10 -Compress)
+        Remove-Item -LiteralPath $sending
+        Write-Log 'INFO' "Inoltrato al collector il rapporto di $host_ ($(@($child.machines).Count) macchine)"
+    } catch {
+        if (Test-Path -LiteralPath $sending) {
+            if ($_.Exception.Message -match '^(non è un rapporto|manca|troppe|una macchina)') {
+                Move-Item -LiteralPath $sending -Destination ([IO.Path]::ChangeExtension($File, '.scartato')) -Force   # non riprovarlo
+            } else {
+                Move-Item -LiteralPath $sending -Destination $File -Force   # si riprova al prossimo giro
+            }
+        }
+        throw
+    }
+}
+
+function Send-Pending($Cfg) {
+    # inoltra i rapporti degli agenti rimasti in in-arrivo\ (collector fermo all'arrivo). Si lasciano stare quelli
+    # arrivati da meno di 2 minuti: li sta già inoltrando il ricevitore.
+    if (-not (Test-Path $InboxDir)) { return }
+    foreach ($f in Get-ChildItem -Path $InboxDir -Filter '*.json' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-2) } | Sort-Object Name) {
+        try { Send-Forward $Cfg $f.FullName } catch { Write-Log 'WARN' ("Inoltro di {0} non riuscito: {1}" -f $f.Name, $_.Exception.Message) }
+    }
+}
+
+function Write-HttpReply($Ctx, [int]$Code, [string]$Text) {
+    $b = [Text.Encoding]::UTF8.GetBytes((@{ ok = ($Code -lt 300); message = $Text } | ConvertTo-Json -Compress))
+    $Ctx.Response.StatusCode = $Code
+    $Ctx.Response.ContentType = 'application/json; charset=utf-8'
+    $Ctx.Response.ContentLength64 = $b.Length
+    $Ctx.Response.OutputStream.Write($b, 0, $b.Length)
+    $Ctx.Response.Close()
+}
+
+function Start-Listener($Cfg) {
+    $port = if ($Cfg.satellite.port) { [int]$Cfg.satellite.port } else { 5660 }
+    $prefix = if ($Cfg.satellite.prefix) { [string]$Cfg.satellite.prefix } else { "http://+:$port/" }
+    $maxBytes = if ($Cfg.satellite.max_bytes) { [int]$Cfg.satellite.max_bytes } else { 1MB }
+    if (-not (Test-Path $InboxDir)) { New-Item -ItemType Directory -Path $InboxDir | Out-Null }
+    $l = New-Object Net.HttpListener
+    $l.Prefixes.Add($prefix)
+    $l.Start()
+    Write-Log 'INFO' "Ricevitore del satellite in ascolto su $prefix (POST /report)"
+    while ($l.IsListening) {
+        $ctx = $l.GetContext()
+        $ip = [string]$ctx.Request.RemoteEndPoint.Address
+        try {
+            if ($ctx.Request.HttpMethod -ne 'POST') { Write-HttpReply $ctx 405 'solo POST'; continue }
+            if ($ctx.Request.Url.AbsolutePath -ne '/report') { Write-HttpReply $ctx 404 'indirizzo: /report'; continue }
+            if ($ctx.Request.ContentLength64 -le 0 -or $ctx.Request.ContentLength64 -gt $maxBytes) { Write-HttpReply $ctx 413 "rapporto vuoto o più grande di $maxBytes byte"; continue }
+            $reader = New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::UTF8)
+            $text = $reader.ReadToEnd(); $reader.Close()
+            try { $rep = $text | ConvertFrom-Json } catch { Write-HttpReply $ctx 400 'non è un JSON valido'; Write-Log 'WARN' "Ricevitore: JSON non valido da $ip"; continue }
+            try { Test-AgentReport $rep } catch { Write-HttpReply $ctx 400 $_.Exception.Message; Write-Log 'WARN' "Ricevitore: rapporto scartato da ${ip}: $($_.Exception.Message)"; continue }
+            $host_ = [string]$rep.agent.host
+            $file = Join-Path $InboxDir ('{0:yyyyMMdd-HHmmssfff}-{1}.json' -f (Get-Date).ToUniversalTime(), $host_)
+            [ordered]@{ received_at = (Get-Date).ToUniversalTime().ToString('o'); source_ip = $ip; report = $rep } |
+                ConvertTo-Json -Depth 12 -Compress | Set-Content -LiteralPath $file -Encoding UTF8
+            Write-HttpReply $ctx 202 'ricevuto'
+            Write-Log 'INFO' ("Ricevitore: rapporto di {0} da {1} ({2} macchine), lo inoltro" -f $host_, $ip, @($rep.machines).Count)
+            # inoltro subito, in un processo a parte: il ricevitore torna ad ascoltare
+            Start-Process -FilePath (Get-Command powershell.exe).Source -WindowStyle Hidden -ArgumentList @(
+                '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$AgentScript`"", '-ForwardFile', "`"$file`"", '-ConfigPath', "`"$ConfigPath`"")
+        } catch {
+            Write-Log 'ERROR' "Ricevitore: $($_.Exception.Message)"
+            try { Write-HttpReply $ctx 500 'errore del satellite' } catch { }
+        }
+    }
+}
+
+function Install-Listener($Cfg) {
+    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $admin) { throw 'Per -SetupListener apri PowerShell come amministratore.' }
+    if (-not $Cfg.satellite) { throw 'config.json: manca la sezione "satellite" (es. "satellite": { "port": 5660 })' }
+    $port = if ($Cfg.satellite.port) { [int]$Cfg.satellite.port } else { 5660 }
+    $rule = 'InventoryOne satellite'
+    Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    New-NetFirewallRule -DisplayName $rule -Direction Inbound -Protocol TCP -LocalPort $port -RemoteAddress LocalSubnet -Action Allow | Out-Null
+    Write-Host "Firewall: aperta la porta $port in ingresso, solo dalla rete locale (regola «$rule»)."
+    $task = 'InventoryOne Satellite'
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$AgentScript`" -Listen"
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force `
+        -Description "Riceve sulla porta $port i rapporti degli agenti e li inoltra al collector." | Out-Null
+    Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+    Start-ScheduledTask -TaskName $task
+    Start-Sleep -Seconds 3
+    $ok = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+    if ($ok) { Write-Host "Ricevitore attivo sulla porta $port (attività pianificata «$task», si riavvia da sola)." }
+    else { throw "Il ricevitore non è in ascolto sulla porta ${port}: guarda $LogsDir\agent.log" }
+}
+
 # ======================================================================= comandi
 try {
     switch ($PSCmdlet.ParameterSetName) {
@@ -263,6 +421,18 @@ try {
         }
         'ListSecrets' {
             Get-ChildItem -Path $SecretsDir -Filter '*.secret' -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName }
+            exit 0
+        }
+        'Listen' {
+            Start-Listener (Read-Config)
+            exit 0
+        }
+        'Forward' {
+            Send-Forward (Read-Config) $ForwardFile
+            exit 0
+        }
+        'SetupListener' {
+            Install-Listener (Read-Config)
             exit 0
         }
         'Check' {
@@ -326,7 +496,12 @@ try {
                 [Console]::Error.WriteLine(("--- {0} check, {1} falliti, {2} macchine (non inviato: -DryRun)" -f $results.Count, $failed, $machines.Count))
                 exit 0
             }
-            Send-Report $cfg $json
+            if ([string]$cfg.send.to -eq 'satellite') {
+                Send-ToSatellite $cfg $json          # agente: il rapporto va al satellite
+            } else {
+                Send-Report $cfg $json               # satellite (o agent singolo): il rapporto va al collector
+                if ($cfg.satellite) { Send-Pending $cfg }   # e con lui i rapporti degli agenti rimasti indietro
+            }
             exit 0
         }
     }

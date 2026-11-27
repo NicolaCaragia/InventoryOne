@@ -1,0 +1,14 @@
+{
+  "client": { "code": "ACME01", "name": "ACME S.p.A." },
+  "send": {
+    "to": "satellite",
+    "url": "http://srv-mgmt.acme.local:5660/report"
+  },
+  "checks": [
+    {
+      "name": "windows-locale",
+      "note": "agente: legge solo questa macchina e manda il dato al satellite (il server di management)",
+      "script": "windows/windows_version.ps1"
+    }
+  ]
+}

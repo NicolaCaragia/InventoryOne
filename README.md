@@ -189,7 +189,59 @@ L'ultimo rapporto resta in `logs\last-report.json`.
 .\agent.ps1                 # esegue tutti i check e invia
 .\agent.ps1 -DryRun         # esegue tutti i check e mostra il rapporto, senza inviare
 .\agent.ps1 -Check fw01     # esegue un solo check e mostra stdout, stderr e se rispetta il contratto
+.\agent.ps1 -Listen         # satellite: ricevitore degli agenti (di solito lo avvia l'attività pianificata)
+.\agent.ps1 -SetupListener  # satellite: apre la porta nel firewall e crea l'attività che avvia il ricevitore
 ```
+
+## Satellite e agenti
+
+Il server di management (il **satellite**) fa i suoi check e va in giro a leggere gli apparati. Altre macchine
+Windows (gli **agenti**) possono leggere solo se stesse e mandare il dato al satellite, che lo inoltra al collector.
+Verso il collector invia **solo il satellite**, con il suo token: gli agenti non lo conoscono.
+
+```
+ VM-APP01 (agente) ──HTTP :5660──┐
+ VM-APP02 (agente) ──HTTP :5660──┤
+                                 ▼
+ SERVER DI MANAGEMENT (satellite): ricevitore :5660 → in-arrivo\ → inoltro subito ──HTTPS──► VM collector
+                                   + i suoi check (Windows, FortiGate, iLO, ESXi…) ───────────HTTPS──►
+```
+
+**Sull'agente** va la stessa cartella dell'agent, con il `config.json` di `config.agente.example.json`:
+```json
+"send": { "to": "satellite", "url": "http://srv-mgmt:5660/report" },
+"checks": [ { "name": "windows-locale", "script": "windows/windows_version.ps1" } ]
+```
+Niente token né certificato. `.\agent.ps1` esegue i check e manda il rapporto al satellite (3 tentativi).
+
+**Sul satellite**, nel suo `config.json`, la sezione:
+```json
+"satellite": { "port": 5660 }
+```
+e una volta, in PowerShell **come amministratore**:
+```powershell
+.\agent.ps1 -SetupListener
+```
+Apre la porta 5660 in ingresso **solo dalla rete locale** (regola firewall «InventoryOne satellite») e crea l'attività
+pianificata «InventoryOne Satellite»: avvia il ricevitore come SYSTEM all'avvio del server e lo riavvia se si ferma.
+
+Il ricevitore:
+- accetta solo `POST /report`, al massimo 1 MB, con un rapporto nel formato del contratto (nome dell'host valido,
+  macchine con kind, vendor e name); il resto riceve 400, 404, 405 o 413;
+- salva il rapporto in `in-arrivo\` con ora e IP di provenienza e lo **inoltra subito** al collector (un processo a
+  parte, così torna subito ad ascoltare);
+- se il collector non risponde, il rapporto resta in `in-arrivo\` e parte al **giro successivo del satellite**
+  (`.\agent.ps1`), insieme ai suoi check.
+
+Nel rapporto inoltrato l'host è quello dell'agente (in InventoryOne la macchina risulta letta da VM-APP01), con
+`agent.via` = il satellite, ora di ricezione e IP; i check si chiamano «VM-APP01: windows-locale». Il cliente è quello
+del satellite. Tutto il resto (collector, InventoryOne) non cambia.
+
+**Per ora tra agenti e satellite non c'è autenticazione né cifratura** (HTTP semplice): chi è nella rete locale può
+mandare al satellite un rapporto, che viene comunque controllato nel formato. Token e HTTPS si aggiungeranno.
+
+Alternativa senza installare niente sulla VM: se WinRM è disponibile, il satellite la legge da solo con
+`windows/windows_version.ps1` e `"args": { "ComputerName": "vm-app01" }`.
 
 ## Python portabile
 
@@ -214,4 +266,4 @@ il percorso assoluto della cartella. pip si usa sempre con `python\python.exe -m
 - gli script dei vendor (primo: Fortinet)
 - installazione come attività pianificata
 - controllo dell'impronta del certificato della VM collector (pinning), per i clienti veri
-- la parte di InventoryOne che elabora i rapporti (tabella Macchine)
+- agenti → satellite: token e HTTPS
