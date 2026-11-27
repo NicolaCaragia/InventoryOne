@@ -58,6 +58,7 @@ C:\inventory\               (la radice di questo branch)
 │   ├── _lib\inventory_agent.py   aiuti comuni per gli script Python
 │   ├── esempi\esempio.py         esempio Python
 │   ├── esempi\esempio.ps1        esempio PowerShell (legge questo server)
+│   ├── windows\windows_version.ps1   versione di Windows con livello di patch (locale o via WinRM)
 │   └── requirements.txt          librerie Python per gli script
 ├── tools\Get-PortablePython.ps1  prepara python\ (Python portabile)
 ├── python\                 Python portabile 3.12 con le librerie (nel repository, pronto all'uso)
@@ -98,6 +99,13 @@ L'agent non sa niente dei vendor. Per aggiungere un vendor si aggiunge uno scrip
 
 Nel `config.json` non ci sono mai password: solo il **nome** della credenziale.
 
+## Check disponibili
+
+| Script | Cosa legge | Argomenti |
+|---|---|---|
+| `windows/windows_version.ps1` | versione di Windows con livello di patch (es. `10.0.26100.4349`), rilascio (`24H2`), modello, numero di serie, se è una VM, ultimo avvio. `kind`: `server` o `workstation` | `ComputerName` (facoltativo): un altro computer via WinRM; senza, questo. Credenziale facoltativa (`INV_USER`/`INV_PASSWORD`); senza, l'account dell'agent |
+| `esempi/esempio.ps1`, `esempi/esempio.py` | solo esempi per scrivere nuovi script | |
+
 ## Credenziali
 
 ```powershell
@@ -122,6 +130,7 @@ Ogni script, Python o PowerShell, deve comportarsi così:
 | **Risultato** | su stdout un solo JSON: `{"machines": [ ... ]}`; codice di uscita **0** |
 | **Errore** | codice di uscita **diverso da 0**, messaggio su stderr (l'ultima riga finisce nel rapporto) |
 | **Tempo** | se supera il timeout, l'agent lo ferma (con tutti i processi figli) e registra l'errore |
+| **Codifica** | stdout e stderr in UTF-8. Negli script PowerShell, all'inizio: `[Console]::OutputEncoding = [Text.Encoding]::UTF8` (altrimenti i messaggi di Windows in italiano perdono gli accenti) |
 
 Una macchina:
 

@@ -22,6 +22,19 @@
       "script": "esempi/esempio.ps1"
     },
     {
+      "name": "windows-locale",
+      "note": "versione di Windows (con livello di patch) di questo server",
+      "script": "windows/windows_version.ps1"
+    },
+    {
+      "name": "srv-dc01",
+      "note": "versione di Windows di un altro server, via WinRM (credenziale facoltativa: senza, usa l'account dell'agent)",
+      "enabled": false,
+      "script": "windows/windows_version.ps1",
+      "args": { "ComputerName": "srv-dc01.acme.local" },
+      "secret": "winrm-lettura"
+    },
+    {
       "name": "fw01",
       "note": "esempio di check vero (lo script fortinet/fortigate.py arriverà dopo)",
       "enabled": false,

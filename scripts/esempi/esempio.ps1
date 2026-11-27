@@ -7,6 +7,7 @@
 #>
 param([switch]$Errore)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8   # stdout e stderr in UTF-8, come li legge l'agent (accenti compresi)
 try {
     if ($Errore) { throw 'errore simulato' }
     $os = Get-CimInstance -ClassName Win32_OperatingSystem
