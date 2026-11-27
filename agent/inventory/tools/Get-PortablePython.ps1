@@ -43,7 +43,8 @@ if (-not (Test-Path $Exe)) {
     Write-Host "Python $Version estratto in $Py"
 }
 
-if (-not (Test-Path (Join-Path $Py 'Scripts\pip.exe'))) {
+& $Exe -m pip --version *> $null
+if ($LASTEXITCODE -ne 0) {
     $getPip = Join-Path $env:TEMP 'get-pip.py'
     Write-Host 'Scarico pip (bootstrap.pypa.io)'
     Invoke-WebRequest -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile $getPip -UseBasicParsing
@@ -58,4 +59,8 @@ if (Test-Path $req) {
     & $Exe -m pip install --disable-pip-version-check --no-warn-script-location -q -r $req | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Installazione delle librerie non riuscita' }
 }
+# i lanciatori in python\Scripts (pip.exe...) contengono il percorso assoluto di questa cartella: non funzionerebbero
+# dopo averla copiata su un altro server. Si tolgono; pip si usa con  python\python.exe -m pip
+Remove-Item (Join-Path $Py 'Scripts') -Recurse -Force -ErrorAction SilentlyContinue
+Get-ChildItem $Py -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 & $Exe -c "import sys, inventory_agent; print('Pronto: Python', sys.version.split()[0])"

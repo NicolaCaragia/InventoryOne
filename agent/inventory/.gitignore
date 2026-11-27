@@ -3,6 +3,7 @@ config.json
 agent-id
 secrets/
 logs/
-# Python portabile: si scarica con tools\Get-PortablePython.ps1
-python/
+# Python portabile: è nel repository, ma non i file che Python genera da solo
 __pycache__/
+*.pyc
+python/Scripts/

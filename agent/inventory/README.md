@@ -50,7 +50,7 @@ inventory\
 │   ├── esempi\esempio.ps1        esempio PowerShell (legge questo server)
 │   └── requirements.txt          librerie Python per gli script
 ├── tools\Get-PortablePython.ps1  prepara python\ (Python portabile)
-├── python\                 Python portabile (non nel repository: lo crea Get-PortablePython.ps1)
+├── python\                 Python portabile 3.12 con le librerie (nel repository, pronto all'uso)
 └── logs\                   agent.log e last-report.json (l'ultimo rapporto)
 ```
 
@@ -172,13 +172,21 @@ L'ultimo rapporto resta in `logs\last-report.json`.
 
 ## Python portabile
 
-Una volta, su un PC con Internet:
+`python\` è **già nel repository**: Python 3.12.10 «embeddable» ufficiale (python.org, 64 bit), con pip e le
+librerie di `scripts\requirements.txt`, circa 30 MB. La cartella `inventory\` si copia così com'è sul server di
+management: lì non serve installare niente né avere Internet per Python.
+
+Per aggiungere una libreria: scrivila in `scripts\requirements.txt` e, su un PC con Internet,
 ```powershell
-.\tools\Get-PortablePython.ps1
+.\python\python.exe -m pip install -r .\scripts\requirements.txt
 ```
-Scarica da python.org la distribuzione «embeddable» ufficiale in `python\`, installa pip e le librerie di
-`scripts\requirements.txt`. Poi la cartella `inventory\` si copia così com'è sul server di management: lì non serve
-installare niente né avere Internet per Python.
+Per rifare `python\` da zero (per esempio con un'altra versione di Python):
+```powershell
+.\tools\Get-PortablePython.ps1 -Force                  # oppure  -Version 3.12.10 -Force
+```
+Lo script scarica da python.org la distribuzione «embeddable», abilita le librerie aggiuntive, aggiunge
+`scripts\_lib` ai percorsi, installa pip e le librerie e toglie i lanciatori `python\Scripts\*.exe`, che conterrebbero
+il percorso assoluto della cartella. pip si usa sempre con `python\python.exe -m pip`.
 
 ## Da fare
 
