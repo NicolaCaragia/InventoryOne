@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -105,3 +106,63 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(String(40))
     entity_id: Mapped[str] = mapped_column(String(60), default="")
     detail: Mapped[str] = mapped_column(Text, default="")
+
+
+# --------------------------------------------------------------------------- dati dagli agent (VM collector)
+# JSON in SQLite (test), JSONB in PostgreSQL
+JSONType = JSON().with_variant(JSONB(), "postgresql")
+
+
+class CollectorReport(Base):
+    """Rapporto di un agent, inserito dalla VM collector (utente inventoryone_collector, solo INSERT).
+    InventoryOne lo elabora e lo segna con processed_at. Stessa tabella di collector/sql/collector-reports.sql."""
+    __tablename__ = "collector_reports"
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer(), "sqlite"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(120), unique=True)
+    client_code: Mapped[str] = mapped_column(String(12))
+    client_name: Mapped[str] = mapped_column(String(80), default="")
+    agent_client: Mapped[str] = mapped_column(String(12), default="")
+    agent_id: Mapped[str] = mapped_column(String(64), default="")
+    agent_host: Mapped[str] = mapped_column(String(64), default="")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    stored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    report: Mapped[dict] = mapped_column(JSONType)
+    processed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    process_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # vuoto = elaborato senza problemi
+
+
+MACHINE_KINDS = ("firewall", "hypervisor", "server", "workstation", "host", "switch", "storage", "appliance")
+
+
+class Machine(Base):
+    """Una macchina vista da un agent. Si riconosce dal numero di serie (nello stesso cliente) o, se manca, dal nome."""
+    __tablename__ = "machines"
+    __table_args__ = (Index("ix_machines_client_serial", "client_id", "serial"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    vendor: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(80))
+    model: Mapped[str] = mapped_column(String(120), default="")
+    serial: Mapped[str] = mapped_column(String(80), default="")
+    version: Mapped[str] = mapped_column(String(80), default="")
+    cluster: Mapped[str] = mapped_column(String(60), default="")
+    runs_on: Mapped[str] = mapped_column(String(60), default="")
+    extra: Mapped[dict] = mapped_column(JSONType, default=dict)
+    check_name: Mapped[str] = mapped_column(String(64), default="")    # il check dell'agent che l'ha trovata
+    agent_host: Mapped[str] = mapped_column(String(64), default="")    # il server di management che l'ha letta
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    status: Mapped[str] = mapped_column(String(12), default="attivo")  # attivo | dismesso
+    client: Mapped[Client] = relationship()
+
+
+class MachineVersion(Base):
+    """Storico delle versioni di una macchina: una riga quando compare e a ogni cambio di versione."""
+    __tablename__ = "machine_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    machine_id: Mapped[int] = mapped_column(ForeignKey("machines.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    old_version: Mapped[str] = mapped_column(String(80), default="")
+    new_version: Mapped[str] = mapped_column(String(80), default="")
+    report_id: Mapped[Optional[int]] = mapped_column(BigInteger().with_variant(Integer(), "sqlite"), nullable=True)

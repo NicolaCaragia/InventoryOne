@@ -24,6 +24,8 @@ class Settings:
         self.auto_create_tables = _bool("AUTO_CREATE_TABLES")
         self.enable_docs = _bool("ENABLE_DOCS") or _bool("DEV_MODE")  # documentazione interattiva delle API su /api/docs
         self.public_url = os.getenv("PUBLIC_URL", "").rstrip("/")
+        # ogni quanti secondi elaborare i rapporti degli agent (tabella collector_reports); 0 = mai (solo a mano)
+        self.collector_poll_seconds = int(os.getenv("COLLECTOR_POLL_SECONDS", "60"))
         if len(self.secret_key) < 32:
             if self.dev_mode:
                 self.secret_key = "dev-only-secret-key-not-for-production-0123456789"

@@ -7,10 +7,11 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 
 from . import models  # noqa: F401  (registra le tabelle)
+from .collector import Poller
 from .config import settings
 from .db import Base, SessionLocal, engine
 from .models import User
-from .routers import auth, data, users
+from .routers import auth, data, machines, users
 from .security import hash_password
 from .seed import seed_demo
 
@@ -31,13 +32,18 @@ def bootstrap() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     bootstrap()
+    # rapporti degli agent: elaborati in sottofondo (gira un solo processo di InventoryOne, vedi README)
+    poller = Poller(SessionLocal, settings.collector_poll_seconds).start() if settings.collector_poll_seconds > 0 else None
     yield
+    if poller:
+        poller.close()
 
 
 app = FastAPI(title="InventoryOne", version="1.0", lifespan=lifespan, docs_url="/api/docs" if settings.enable_docs else None, redoc_url=None, openapi_url="/api/openapi.json" if settings.enable_docs else None)
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(data.router)
+app.include_router(machines.router)
 
 CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 

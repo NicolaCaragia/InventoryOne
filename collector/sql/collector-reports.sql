@@ -19,8 +19,10 @@ CREATE TABLE IF NOT EXISTS collector_reports (
     received_at   timestamptz  NOT NULL,             -- quando la VM collector ha ricevuto il rapporto
     stored_at     timestamptz  NOT NULL DEFAULT now(),
     report        jsonb        NOT NULL,             -- il rapporto dell'agent così com'è (macchine e check)
-    processed_at  timestamptz                        -- quando InventoryOne lo ha elaborato (vuoto = da elaborare)
+    processed_at  timestamptz,                       -- quando InventoryOne lo ha elaborato (vuoto = da elaborare)
+    process_error text                               -- problema durante l'elaborazione (vuoto = tutto bene)
 );
+ALTER TABLE collector_reports ADD COLUMN IF NOT EXISTS process_error text;   -- per le tabelle create prima
 CREATE INDEX IF NOT EXISTS ix_collector_reports_client ON collector_reports (client_code, received_at);
 CREATE INDEX IF NOT EXISTS ix_collector_reports_todo ON collector_reports (id) WHERE processed_at IS NULL;
 
@@ -40,10 +42,12 @@ GRANT USAGE ON SCHEMA public TO inventoryone_collector;
 GRANT INSERT ON collector_reports TO inventoryone_collector;
 GRANT USAGE ON SEQUENCE collector_reports_id_seq TO inventoryone_collector;
 
--- InventoryOne legge i rapporti e li segna come elaborati
+-- InventoryOne legge i rapporti, li segna come elaborati e ne aggiorna la struttura con le sue migrazioni:
+-- la tabella appartiene all'utente di InventoryOne (i permessi dell'utente del collector restano quelli sopra)
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'inventoryone') THEN
+        ALTER TABLE collector_reports OWNER TO inventoryone;
         GRANT SELECT, UPDATE ON collector_reports TO inventoryone;
     END IF;
 END $$;

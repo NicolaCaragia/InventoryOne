@@ -1,0 +1,165 @@
+"""Elaborazione dei rapporti degli agent (tabella collector_reports, riempita dalla VM collector).
+
+Per ogni rapporto non ancora elaborato:
+- il cliente si cerca per codice; se non esiste si crea (nome dal webhook, senza tecnico: lo assegna un amministratore);
+- ogni macchina si riconosce dal numero di serie nello stesso cliente (o, se manca, da vendor e nome): nuova → si crea,
+  esistente → si aggiornano versione, modello, ultimo contatto…; ogni cambio di versione va nello storico;
+- un rapporto più vecchio dell'ultimo già visto per quella macchina non sovrascrive i dati più recenti;
+- il rapporto si segna come elaborato (processed_at); eventuali problemi finiscono in process_error, senza bloccare gli altri.
+
+Gira da solo dentro InventoryOne (thread avviato in main.py, ogni COLLECTOR_POLL_SECONDS) oppure a mano:
+    python -m app.cli process-collector
+"""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .deps import audit
+from .models import MACHINE_KINDS, Client, CollectorReport, Machine, MachineVersion
+
+log = logging.getLogger("inventoryone.collector")
+CODE_RE = re.compile(r"^[A-Za-z0-9]{3,12}$")
+
+
+def _utc(dt: datetime | None) -> datetime | None:
+    """SQLite restituisce date senza fuso: si considerano UTC."""
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _txt(v, n: int) -> str:
+    return str(v if v is not None else "").strip()[:n]
+
+
+def _client(db: Session, r: CollectorReport, who) -> Client:
+    code = _txt(r.client_code, 12)
+    if not CODE_RE.match(code):
+        raise ValueError(f"codice cliente non valido: {code!r}")
+    c = db.scalar(select(Client).where(Client.code == code)) or \
+        db.scalar(select(Client).where(func.lower(Client.code) == code.lower()))
+    if c:
+        return c
+    name = (_txt(r.client_name, 80) or code).upper()
+    c = Client(code=code, name=name, technician=None)
+    db.add(c)
+    db.flush()
+    audit(db, who, "crea", "client", c.code, f"{c.full} (creato automaticamente dal rapporto di un agent; nessun tecnico assegnato)")
+    log.info("cliente %s creato automaticamente", c.full)
+    return c
+
+
+def _find(db: Session, client: Client, vendor: str, name: str, serial: str) -> Machine | None:
+    if serial:
+        return db.scalar(select(Machine).where(Machine.client_id == client.id, func.lower(Machine.serial) == serial.lower()))
+    return db.scalar(select(Machine).where(Machine.client_id == client.id, Machine.serial == "",
+                                         Machine.vendor == vendor, func.lower(Machine.name) == name.lower()))
+
+
+def process_report(db: Session, r: CollectorReport) -> list[str]:
+    """Applica un rapporto all'inventario. Restituisce gli avvisi (righe ignorate e simili)."""
+    who = SimpleNamespace(email=f"agent:{_txt(r.client_code, 12)}")
+    warnings: list[str] = []
+    client = _client(db, r, who)
+    if client.status == "dismesso":
+        return [f"cliente {client.full} dismesso: macchine non aggiornate"]
+    seen = _utc(r.received_at) or datetime.now(timezone.utc)
+    report = r.report if isinstance(r.report, dict) else {}
+    machines = report.get("machines") or []
+    if not isinstance(machines, list):
+        raise ValueError("nel rapporto «machines» non è un elenco")
+
+    for i, m in enumerate(machines):
+        if not isinstance(m, dict):
+            warnings.append(f"macchina {i}: non è un oggetto")
+            continue
+        kind, vendor, name = _txt(m.get("kind"), 20), _txt(m.get("vendor"), 40), _txt(m.get("name"), 80)
+        if kind not in MACHINE_KINDS or not vendor or not name:
+            warnings.append(f"macchina {i} ({name or '?'}): tipo, vendor o nome mancanti o non validi")
+            continue
+        serial, version = _txt(m.get("serial"), 80), _txt(m.get("version"), 80)
+        fields = dict(kind=kind, vendor=vendor, name=name, model=_txt(m.get("model"), 120), serial=serial, version=version,
+                      cluster=_txt(m.get("cluster"), 60), runs_on=_txt(m.get("runs_on"), 60),
+                      extra=m.get("extra") if isinstance(m.get("extra"), dict) else {},
+                      check_name=_txt(m.get("check"), 64), agent_host=_txt(r.agent_host, 64))
+        mac = _find(db, client, vendor, name, serial)
+        if mac is None:
+            mac = Machine(client=client, first_seen=seen, last_seen=seen, **fields)
+            db.add(mac)
+            db.flush()
+            db.add(MachineVersion(machine_id=mac.id, at=seen, old_version="", new_version=version, report_id=r.id))
+            audit(db, who, "crea", "machine", mac.id, f"{client.full} · {vendor} {name} {version} (dall'agent)")
+            continue
+        if seen < _utc(mac.last_seen):
+            continue  # rapporto più vecchio di quello già applicato: non si torna indietro
+        old = mac.version
+        for k, v in fields.items():
+            setattr(mac, k, v)
+        mac.last_seen = seen
+        if mac.status == "dismesso":
+            warnings.append(f"{name}: macchina dismessa, aggiornata ma resta dismessa")
+        if version != old:
+            db.add(MachineVersion(machine_id=mac.id, at=seen, old_version=old, new_version=version, report_id=r.id))
+            audit(db, who, "modifica", "machine", mac.id, f"{client.full} · {vendor} {name}: versione {old or '—'} → {version or '—'}")
+    return warnings
+
+
+def process_pending(db: Session, limit: int = 200) -> dict:
+    """Elabora i rapporti in attesa, in ordine di arrivo. Ognuno nella sua transazione."""
+    q = select(CollectorReport.id).where(CollectorReport.processed_at.is_(None)).order_by(CollectorReport.id).limit(limit)
+    ids = list(db.scalars(q))
+    out = {"elaborati": 0, "con_avvisi": 0, "errori": 0}
+    for rid in ids:
+        r = db.get(CollectorReport, rid, with_for_update={"skip_locked": True} if db.bind.dialect.name == "postgresql" else None)
+        if r is None or r.processed_at is not None:
+            db.rollback()
+            continue
+        try:
+            warnings = process_report(db, r)
+            r.processed_at = datetime.now(timezone.utc)
+            r.process_error = "; ".join(warnings)[:2000] or None
+            db.commit()
+            out["con_avvisi" if warnings else "elaborati"] += 1
+        except Exception as e:  # un rapporto sbagliato non deve fermare gli altri
+            db.rollback()
+            r = db.get(CollectorReport, rid)
+            r.processed_at = datetime.now(timezone.utc)
+            r.process_error = f"errore: {type(e).__name__}: {e}"[:2000]
+            db.commit()
+            out["errori"] += 1
+            log.warning("rapporto %s non elaborato: %s", rid, e)
+    return out
+
+
+# ------------------------------------------------------------------ elaborazione periodica dentro InventoryOne
+class Poller:
+    def __init__(self, session_factory, seconds: int):
+        self.session_factory, self.seconds = session_factory, seconds
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.run, name="collector-poller", daemon=True)
+
+    def run(self) -> None:
+        while not self.stop.is_set():
+            try:
+                with self.session_factory() as db:
+                    out = process_pending(db)
+                    if any(out.values()):
+                        log.info("rapporti degli agent: %s", out)
+            except Exception:
+                log.exception("elaborazione dei rapporti degli agent non riuscita (riprovo)")
+            self.stop.wait(self.seconds)
+
+    def start(self) -> "Poller":
+        self.thread.start()
+        return self
+
+    def close(self) -> None:
+        self.stop.set()
+        self.thread.join(timeout=10)

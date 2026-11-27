@@ -9,6 +9,7 @@ os.environ["ADMIN_EMAIL"] = "admin@example.com"
 os.environ["ADMIN_PASSWORD"] = "Admin-Password-1"
 os.environ["SEED_DEMO"] = "1"
 os.environ["AUTO_CREATE_TABLES"] = "1"
+os.environ["COLLECTOR_POLL_SECONDS"] = "0"   # nei test i rapporti si elaborano a mano
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

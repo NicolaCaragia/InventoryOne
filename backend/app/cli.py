@@ -1,4 +1,4 @@
-"""Comandi di servizio:  python -m app.cli create-admin EMAIL | reset-password EMAIL | seed-demo"""
+"""Comandi di servizio:  python -m app.cli create-admin EMAIL | reset-password EMAIL | seed-demo | process-collector"""
 import getpass
 import os
 import sys
@@ -69,6 +69,9 @@ def main(argv: list[str]) -> int:
             print("Password aggiornata.")
         elif cmd == "seed-demo":
             print(seed_demo(db))
+        elif cmd == "process-collector":
+            from .collector import process_pending
+            print(process_pending(db))
         else:
             print(__doc__)
             return 1
