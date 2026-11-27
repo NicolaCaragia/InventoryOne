@@ -214,7 +214,8 @@ function Send-Report($Cfg, [string]$ReportJson) {
     if (-not $tok) { throw "La credenziale «$($Cfg.send.secret)» deve contenere un token (aggiungila con -AddSecret $($Cfg.send.secret) -Token)" }
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $body = [Text.Encoding]::UTF8.GetBytes((@{ report = $ReportJson } | ConvertTo-Json -Compress))
+    # day (UTC) serve alla VM collector per archiviare in <CLIENTE>/<giorno>.jsonl
+    $body = [Text.Encoding]::UTF8.GetBytes((@{ day = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd'); report = $ReportJson } | ConvertTo-Json -Compress))
     $params = @{ Uri = '{0}?token={1}' -f $url, [Uri]::EscapeDataString($tok); Method = 'Post'; ContentType = 'application/json; charset=utf-8'
                  Body = $body; UseBasicParsing = $true; TimeoutSec = 60 }
     if ($Cfg.send.proxy) { $params.Proxy = [string]$Cfg.send.proxy }

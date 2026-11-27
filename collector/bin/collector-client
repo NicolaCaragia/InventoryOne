@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Clienti della VM collector: un webhook e un token per ogni cliente.
+# Installato da install.sh come /usr/local/sbin/collector-client.
+#
+#   sudo collector-client add CODICE      crea il webhook del cliente e stampa cosa scrivere nell'agent
+#   sudo collector-client renew CODICE    nuovo token (il vecchio smette subito di funzionare)
+#   sudo collector-client remove CODICE   toglie il webhook: gli invii di quel cliente vengono rifiutati
+#   sudo collector-client list            clienti con un webhook
+#
+# Il codice cliente è scritto nel webhook, non lo sceglie l'agent: un agent può inviare solo per il suo cliente.
+set -euo pipefail
+WEBHOOKS=${WEBHOOKS:-/etc/tornado_webhook_collector/webhooks}
+TEMPLATE=${TEMPLATE:-/opt/inventoryone-collector/webhook.json.template}
+CONF=${COLLECTOR_CONF:-/etc/inventoryone-collector/collector.conf}
+apply() {  # il collector carica i webhook solo all'avvio; senza webhook resta fermo
+  [ -z "${COLLECTOR_TEST:-}" ] || return 0
+  if ls "$WEBHOOKS"/inv-*.json >/dev/null 2>&1; then systemctl restart tornado-webhook-collector; else systemctl stop tornado-webhook-collector; fi
+}
+
+die() { echo "✘ $*" >&2; exit 1; }
+conf_get() { grep -E "^$1=" "$CONF" 2>/dev/null | head -1 | cut -d= -f2- || true; }
+[ "$(id -u)" -eq 0 ] || [ -n "${COLLECTOR_TEST:-}" ] || die "Lancia il comando con sudo."
+cmd=${1:-}; code=${2:-}
+valid() { [[ "$code" =~ ^[A-Za-z0-9]{3,12}$ ]] || die "Codice cliente non valido: da 3 a 12 lettere o numeri, come in InventoryOne."; }
+
+write() {
+  local token file; token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')
+  file="$WEBHOOKS/inv-$code.json"
+  ( umask 077; sed -e "s/@CODE@/$code/g" -e "s/@TOKEN@/$token/" "$TEMPLATE" > "$file" )
+  [ -n "${COLLECTOR_TEST:-}" ] || { chown root:tornado "$file"; chmod 640 "$file"; }
+  apply
+  local name; name=$(conf_get PUBLIC_NAME)
+  echo "Cliente $code: webhook pronto. Nel config.json dell'agent del cliente:"
+  echo
+  echo "  \"send\": { \"url\": \"https://$name/event/inv-$code\", \"secret\": \"tornado\" }"
+  echo
+  echo "e sul server di management del cliente:   .\\agent.ps1 -AddSecret tornado -Token"
+  echo "con questo token (non viene mostrato di nuovo):"
+  echo
+  echo "  $token"
+  echo
+  local fp; fp=$(conf_get TLS_FINGERPRINT)
+  [ -z "$fp" ] || echo "Impronta del certificato della VM (per il controllo nell'agent): $fp"
+}
+
+case "$cmd" in
+  add)    valid; [ ! -f "$WEBHOOKS/inv-$code.json" ] || die "Il cliente $code ha già un webhook: per un token nuovo usa «renew»."; write ;;
+  renew)  valid; [ -f "$WEBHOOKS/inv-$code.json" ] || die "Il cliente $code non ha un webhook: usa «add»."; write ;;
+  remove) valid; rm -f "$WEBHOOKS/inv-$code.json"; apply; echo "Webhook del cliente $code tolto." ;;
+  list)   for f in "$WEBHOOKS"/inv-*.json; do [ -e "$f" ] && basename "$f" .json | sed 's/^inv-//'; done; true ;;
+  *)      sed -n '3,8p' "$0"; exit 1 ;;
+esac

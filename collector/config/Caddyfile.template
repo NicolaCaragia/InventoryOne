@@ -1,0 +1,30 @@
+# Caddy sulla VM collector: l'unica cosa raggiungibile da Internet (porta 443).
+# Scritto da collector/install.sh in /etc/caddy/Caddyfile.  @SITE@ = nome pubblico o IP della VM.
+# Certificato self-signed generato da install.sh (laboratorio); l'agent lo riconosce dall'impronta.
+# Passa al webhook collector solo POST /event/inv-<CODICE>; tutto il resto riceve 404.
+# Niente registro degli accessi: il token degli agent viaggia nell'indirizzo e non deve finire nei log.
+{
+	default_sni @SITE@
+	auto_https off
+}
+
+https://@SITE@:443 {
+	tls /etc/inventoryone-collector/tls/collector.crt /etc/inventoryone-collector/tls/collector.key
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	request_body {
+		max_size 4MB
+	}
+	@webhook {
+		method POST
+		path_regexp ^/event/inv-[A-Za-z0-9]{3,12}$
+	}
+	handle @webhook {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		respond 404
+	}
+}

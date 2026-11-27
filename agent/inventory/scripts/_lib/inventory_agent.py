@@ -23,7 +23,7 @@ import os
 import sys
 
 # tipi di macchina che InventoryOne conosce
-KINDS = ("firewall", "hypervisor", "server", "host", "switch", "storage", "appliance")
+KINDS = ("firewall", "hypervisor", "server", "workstation", "host", "switch", "storage", "appliance")
 
 
 class CheckError(Exception):

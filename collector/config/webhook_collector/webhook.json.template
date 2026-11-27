@@ -1,0 +1,13 @@
+{
+  "id": "inv-@CODE@",
+  "token": "@TOKEN@",
+  "max_payload_size": "4m",
+  "collector_config": {
+    "event_type": "inventoryone",
+    "payload": {
+      "client": "@CODE@",
+      "day": "${day}",
+      "report": "${report}"
+    }
+  }
+}

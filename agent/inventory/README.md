@@ -119,7 +119,7 @@ Una macchina:
   "serial": "FG200FT922900001", "version": "7.4.5", "cluster": "FW-HA", "runs_on": "", "extra": { } }
 ```
 
-- `kind`: `firewall`, `hypervisor`, `server`, `host`, `switch`, `storage`, `appliance`
+- `kind`: `firewall`, `hypervisor`, `server`, `workstation` (PC), `host`, `switch`, `storage`, `appliance`
 - `kind`, `vendor`, `name` obbligatori; il resto se lo script lo conosce
 - `serial` è ciò che identifica la macchina in InventoryOne: se c'è, mettilo
 - `extra`: dati aggiuntivi liberi (InventoryOne li conserva, non li interpreta)
