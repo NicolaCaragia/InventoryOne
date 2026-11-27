@@ -3,7 +3,8 @@
     Laboratorio in localhost della VM collector: agent su Windows → Tornado in WSL → archivio → forwarder → PostgreSQL.
 
 .DESCRIPTION
-    Usa la configurazione vera di collector\config e l'agent di agent\inventory (copiato in -LabDir).
+    Usa la configurazione vera di collector\config e l'agent del branch agent-automation: -AgentSource è una cartella
+    con quel branch clonato (copiata in -LabDir\agent, senza credenziali, log e configurazione).
     Richiede WSL Debian con Tornado compilato in /root/tornado-src, postgresql e python3-psycopg (vedi collector\README.md).
 
         .\Start-Lab.ps1                   avvia tutto
@@ -11,11 +12,16 @@
         .\Show-Lab.ps1                    archivio, righe nel database, stato del forwarder
         .\Stop-Lab.ps1                    ferma tutto
 #>
-param([string]$LabDir = 'C:\temp\Claude\lab-collector')
+param(
+    [string]$LabDir = 'C:\temp\Claude\lab-collector',
+    [string]$AgentSource = 'C:\temp\Claude\agent-wt'   # clone del branch agent-automation
+)
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Repo = Split-Path -Parent (Split-Path -Parent $Here)
 $Agent = Join-Path $LabDir 'agent'
+if (-not (Test-Path (Join-Path $AgentSource 'agent.ps1'))) {
+    throw "Agent non trovato in $AgentSource. Clona il branch agent-automation:  git clone -b agent-automation --single-branch <repository> $AgentSource"
+}
 function ConvertTo-WslPath([string]$p) { '/mnt/' + $p.Substring(0, 1).ToLower() + ($p.Substring(2) -replace '\\', '/') }
 
 New-Item -ItemType Directory -Path $LabDir -Force | Out-Null
@@ -25,8 +31,8 @@ foreach ($t in '.token-agent', '.password-db') {
     if (-not (Test-Path $f)) { New-Token | Set-Content -Path $f -NoNewline -Encoding ASCII }
 }
 
-# agent aggiornato dal repository (senza credenziali, log e configurazione)
-& robocopy.exe (Join-Path $Repo 'agent\inventory') $Agent /MIR /XD secrets logs __pycache__ /XF config.json agent-id /NFL /NDL /NJH /NJS /NP | Out-Null
+# agent aggiornato dal branch agent-automation (senza git, credenziali, log e configurazione)
+& robocopy.exe $AgentSource $Agent /MIR /XD .git secrets logs __pycache__ /XF .git config.json agent-id /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copia dell'agent non riuscita (robocopy $LASTEXITCODE)" }
 @'
 {

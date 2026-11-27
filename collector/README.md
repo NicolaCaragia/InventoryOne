@@ -1,6 +1,6 @@
 # VM collector
 
-La VM che riceve i rapporti degli agent (vedi `agent/inventory`), li archivia e li scrive nel database di
+La VM che riceve i rapporti degli agent (branch `agent-automation`), li archivia e li scrive nel database di
 InventoryOne (PostgreSQL sulla VM ToolsCloud). È la sola macchina che gli agent raggiungono; il database resta nella
 rete interna e non è esposto.
 
@@ -147,10 +147,11 @@ di prova preparato con lo stesso `collector/sql/collector-reports.sql`.
 
 Una volta, in WSL: Tornado compilato in `/root/tornado-src` (come in `install.sh`:
 `cargo build --release -p tornado_engine -p tornado_webhook_collector`) e `apt install postgresql python3-psycopg`.
-Poi, in PowerShell:
+L'agent viene dal branch `agent-automation`, clonato in una cartella (predefinita `C:\temp\Claude\agent-wt`,
+oppure `-AgentSource`). Poi, in PowerShell:
 ```powershell
 cd collector\lab
-.\Start-Lab.ps1                                   # Tornado, forwarder e PostgreSQL in WSL; agent di prova
+.\Start-Lab.ps1                                   # Tornado, forwarder e PostgreSQL in WSL; copia l'agent di prova
 & C:\temp\Claude\lab-collector\agent\agent.ps1    # l'agent legge questo PC e invia
 .\Show-Lab.ps1                                    # archivio, righe nel database, stato del forwarder
 .\Stop-Lab.ps1

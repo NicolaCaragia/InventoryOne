@@ -1,2 +1,0 @@
-# librerie Python per gli script, installate nel Python portabile da tools\Get-PortablePython.ps1
-requests==2.32.3
