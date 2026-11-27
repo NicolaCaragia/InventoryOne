@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Forwarder della VM collector: consegna a InventoryOne i rapporti che Tornado ha archiviato.
+"""Forwarder della VM collector: consegna i rapporti che Tornado ha archiviato.
 
 Tornado scrive ogni rapporto ricevuto in  ARCHIVE_DIR/<CLIENTE>/<AAAA-MM-GG>.jsonl  (un evento per riga).
-Il forwarder legge questi file, manda ogni rapporto a InventoryOne e ricorda fin dove è arrivato (STATE_FILE):
-se InventoryOne non risponde, riprova al giro successivo, anche dopo giorni. Nessun rapporto si perde.
+Il forwarder legge questi file, consegna ogni rapporto e ricorda fin dove è arrivato (STATE_FILE): se la
+destinazione non risponde, riprova al giro successivo, anche dopo giorni. Nessun rapporto si perde.
 
     forwarder.py            gira sempre (servizio inventoryone-forwarder), un giro ogni INTERVAL secondi
     forwarder.py --once     un solo giro (per le prove)
-    forwarder.py --status   quanti rapporti aspettano di essere consegnati, per cliente
+    forwarder.py --status   destinazione e cosa aspetta di essere consegnato
+    forwarder.py --check    prova la connessione alla destinazione
 
-Configurazione (righe CHIAVE=valore) in /etc/inventoryone-collector/collector.conf, o nel file indicato da
-COLLECTOR_CONF:
-    INVENTORYONE_URL   indirizzo di InventoryOne; vuoto = si archivia soltanto, senza consegnare
-    INGEST_TOKEN       token di servizio, lo stesso di InventoryOne
-    INVENTORYONE_CA    (facoltativo) certificato radice di InventoryOne, se non è pubblico
-    RETENTION_DAYS     giorni per cui si tengono i file dell'archivio già consegnati (predefinito 30)
-    ARCHIVE_DIR, STATE_FILE, INTERVAL   (predefiniti adatti alla VM, cambiano solo per le prove)
+Configurazione (righe CHIAVE=valore) in /etc/inventoryone-collector/collector.conf, o nel file in COLLECTOR_CONF.
+Destinazione: il PostgreSQL di InventoryOne (VM ToolsCloud), tabella collector_reports, una riga per rapporto.
+    DB_HOST (vuoto = nessuna consegna, si archivia soltanto), DB_PORT (5432), DB_NAME (inventoryone),
+    DB_USER (inventoryone_collector), DB_PASSWORD, DB_SSLMODE (prefer; require per obbligare la cifratura)
+La tabella e l'utente si creano con collector/sql/collector-reports.sql: l'utente può solo inserire lì.
+Ogni riga ha una chiave (file e posizione nell'archivio): se un rapporto viene riconsegnato, non si duplica.
 
-Consegna:  POST <INVENTORYONE_URL>/api/collector/reports   Authorization: Bearer <INGEST_TOKEN>
-           {"client": {"code": "ACME01", "name": "ACME S.p.A."}, "received_ms": 1795769537094,
-            "report": { ...rapporto dell'agent... }}
-           Codice e nome del cliente vengono dal webhook; se l'agent si dichiara un altro cliente, lo si segnala nel log.
-Esito:     2xx consegnato · 4xx (tranne 408/429) rifiutato per sempre: la riga va in rejected/ ·
-           altro (rete, 5xx, 408, 429) temporaneo: si riprova al giro dopo, senza saltare avanti.
+Altre chiavi: RETENTION_DAYS (30) giorni di archivio già consegnato; ARCHIVE_DIR, STATE_FILE, REJECTED_DIR,
+INTERVAL (30 secondi) cambiano solo per le prove.
+
+Ogni rapporto consegnato porta con sé codice e nome del cliente presi dal webhook (VM), non dall'agent; se l'agent
+si dichiara un altro cliente lo si segnala nel log. Esito di una consegna: riuscita · rifiutata per sempre (dati non
+validi: la riga va in REJECTED_DIR) · da ripetere (destinazione ferma o irraggiungibile: ci si ferma e si riprova).
 """
 import argparse
 import datetime as dt
@@ -31,15 +31,13 @@ import logging
 import os
 import re
 import signal
-import ssl
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 CONF = os.environ.get("COLLECTOR_CONF", "/etc/inventoryone-collector/collector.conf")
 FILE_RE = re.compile(r"^(?P<client>[A-Za-z0-9]{3,12})/(?P<day>\d{4}-\d{2}-\d{2})\.jsonl$")
+OK, REJECT, RETRY = "riuscita", "rifiutata", "riprova"
 log = logging.getLogger("forwarder")
 stop = False
 
@@ -48,7 +46,8 @@ def load_conf(path: str) -> dict:
     conf = {"ARCHIVE_DIR": "/var/lib/inventoryone-collector/archive",
             "STATE_FILE": "/var/lib/inventoryone-collector/forwarder/state.json",
             "REJECTED_DIR": "/var/lib/inventoryone-collector/forwarder/rejected",
-            "RETENTION_DAYS": "30", "INTERVAL": "30"}
+            "RETENTION_DAYS": "30", "INTERVAL": "30",
+            "DB_PORT": "5432", "DB_NAME": "inventoryone", "DB_USER": "inventoryone_collector", "DB_SSLMODE": "prefer"}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             for line in f:
@@ -59,6 +58,64 @@ def load_conf(path: str) -> dict:
     return conf
 
 
+# ==================================================================== destinazioni
+class Database:
+    """PostgreSQL di InventoryOne: una riga per rapporto in collector_reports."""
+    SQL = ("INSERT INTO collector_reports (source, client_code, client_name, agent_client, agent_id, agent_host, received_at, report) "
+           "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING")
+
+    def __init__(self, conf: dict):
+        import psycopg  # solo se serve: in modalità api o archivio non è richiesto
+        from psycopg.types.json import Jsonb
+        self.Jsonb = Jsonb
+        self.psycopg = psycopg
+        self.params = dict(host=conf["DB_HOST"], port=int(conf["DB_PORT"]), dbname=conf["DB_NAME"], user=conf["DB_USER"],
+                           password=conf.get("DB_PASSWORD", ""), sslmode=conf["DB_SSLMODE"], connect_timeout=10,
+                           application_name="inventoryone-collector")
+        self.conn = None
+        self.name = f"database {conf['DB_USER']}@{conf['DB_HOST']}:{conf['DB_PORT']}/{conf['DB_NAME']}"
+
+    def _connect(self):
+        if self.conn is None or self.conn.closed:
+            self.conn = self.psycopg.connect(**self.params, autocommit=True)
+        return self.conn
+
+    def deliver(self, item: dict) -> tuple[str, str]:
+        pg = self.psycopg
+        try:
+            with self._connect().cursor() as cur:
+                cur.execute(self.SQL, (item["source"], item["client_code"], item["client_name"], item["agent_client"],
+                                       item["agent_id"], item["agent_host"], item["received_at"],
+                                       self.Jsonb(item["report"])))
+                return OK, "inserito" if cur.rowcount else "già presente"
+        except (pg.DataError, pg.errors.NotNullViolation, pg.errors.CheckViolation) as e:
+            return REJECT, f"{type(e).__name__}: {str(e).splitlines()[0]}"
+        except pg.Error as e:
+            # connessione, permessi, tabella mancante...: i dati sono buoni, si riprova più tardi
+            if self.conn is not None:
+                try:
+                    self.conn.close()
+                except pg.Error:
+                    pass
+            self.conn = None
+            return RETRY, f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
+
+    def check(self) -> str:
+        with self._connect().cursor() as cur:
+            cur.execute("SELECT current_user, version()")
+            user, ver = cur.fetchone()
+            cur.execute("SELECT has_table_privilege('collector_reports', 'INSERT'), has_table_privilege('collector_reports', 'SELECT')")
+            ins, sel = cur.fetchone()
+        return (f"connesso come {user} ({ver.split(',')[0]}); collector_reports: inserire={'sì' if ins else 'NO'}, "
+                f"leggere={'sì (troppi permessi)' if sel else 'no (giusto)'}")
+
+
+
+def destination(conf: dict):
+    return Database(conf) if conf.get("DB_HOST") else None
+
+
+# ==================================================================== stato e archivio
 class State:
     """Per ogni file dell'archivio: quanti byte sono già stati consegnati."""
 
@@ -76,17 +133,18 @@ class State:
         os.replace(tmp, self.path)  # scrittura atomica: lo stato non resta mai a metà
 
 
+def cut(v, n: int) -> str:
+    return str(v or "")[:n]
+
+
 class Forwarder:
     def __init__(self, conf: dict):
         self.archive = Path(conf["ARCHIVE_DIR"])
         self.state = State(Path(conf["STATE_FILE"]))
         self.rejected = Path(conf["REJECTED_DIR"])
         self.retention = int(conf["RETENTION_DAYS"])
-        self.url = conf.get("INVENTORYONE_URL", "").rstrip("/")
-        self.token = conf.get("INGEST_TOKEN", "")
-        self.ctx = ssl.create_default_context(cafile=conf.get("INVENTORYONE_CA") or None)
+        self.dest = destination(conf)
 
-    # ---------------------------------------------------------------- file dell'archivio
     def files(self) -> list[tuple[str, Path]]:
         out = []
         if self.archive.is_dir():
@@ -97,79 +155,69 @@ class Forwarder:
         return out
 
     def pending(self) -> dict:
-        """Byte non ancora consegnati, per file."""
         return {rel: p.stat().st_size - self.state.offsets.get(rel, 0) for rel, p in self.files()
                 if p.stat().st_size > self.state.offsets.get(rel, 0)}
-
-    # ---------------------------------------------------------------- consegna
-    def post(self, body: bytes) -> tuple[str, str]:
-        """('ok' | 'rifiutato' | 'riprova', dettaglio)"""
-        req = urllib.request.Request(self.url + "/api/collector/reports", data=body, method="POST",
-                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.token})
-        try:
-            with urllib.request.urlopen(req, timeout=30, context=self.ctx if self.url.startswith("https") else None) as r:
-                return "ok", str(r.status)
-        except urllib.error.HTTPError as e:
-            detail = f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}"
-            return ("riprova" if e.code >= 500 or e.code in (408, 429) else "rifiutato"), detail
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            return "riprova", str(getattr(e, "reason", e))
 
     def reject(self, client: str, line: bytes, why: str) -> None:
         self.rejected.mkdir(parents=True, exist_ok=True)
         with open(self.rejected / f"{client}.jsonl", "ab") as f:
             f.write(json.dumps({"motivo": why, "riga": line.decode(errors="replace")}, ensure_ascii=False).encode() + b"\n")
 
+    @staticmethod
+    def item(rel: str, offset: int, line: bytes) -> dict:
+        """Dalla riga dell'archivio al rapporto da consegnare. Cliente (codice e nome) dal webhook, non dall'agent."""
+        ev = json.loads(line)
+        p = ev["payload"]
+        report = json.loads(p["report"])
+        if not isinstance(report, dict):
+            raise ValueError("il rapporto non è un oggetto JSON")
+        agent = report.get("agent") or {}
+        declared = cut(p.get("agent_client") or (report.get("client") or {}).get("code", ""), 12)
+        if declared and declared.upper() != str(p["client"]).upper():
+            log.warning("[%s] l'agent si dichiara cliente %r ma usa il webhook di %s: controlla il suo config.json",
+                        rel, declared, p["client"])
+        received = dt.datetime.fromtimestamp(int(ev["created_ms"]) / 1000, tz=dt.timezone.utc)
+        return {"source": f"{rel}:{offset}", "client_code": cut(p["client"], 12), "client_name": cut(p.get("client_name"), 80),
+                "agent_client": declared, "agent_id": cut(agent.get("id"), 64), "agent_host": cut(agent.get("host"), 64),
+                "received_at": received, "report": report}
+
     def forward_file(self, rel: str, path: Path) -> bool:
-        """Consegna le righe nuove di un file. False = InventoryOne non disponibile: fermarsi qui per questo giro."""
+        """Consegna le righe nuove di un file. False = destinazione non disponibile: fermarsi qui per questo giro."""
         client = FILE_RE.match(rel).group("client")
         offset = self.state.offsets.get(rel, 0)
         with open(path, "rb") as f:
             f.seek(offset)
             data = f.read()
-        # solo righe complete: l'ultima potrebbe essere ancora in scrittura da parte di Tornado
-        lines = data.split(b"\n")[:-1]
-        for line in lines:
+        for line in data.split(b"\n")[:-1]:  # solo righe complete: l'ultima potrebbe essere ancora in scrittura
             if stop:
                 return False
-            size = len(line) + 1
             if line.strip():
                 try:
-                    ev = json.loads(line)
-                    p = ev["payload"]
-                    report = json.loads(p["report"])
-                    # codice e nome del cliente vengono dal webhook (VM), non dall'agent
-                    body = json.dumps({"client": {"code": p["client"], "name": p.get("client_name", "")},
-                                       "received_ms": ev.get("created_ms"), "report": report}).encode()
-                    declared = str(p.get("agent_client") or (report.get("client") or {}).get("code", ""))
-                    if declared and declared.upper() != str(p["client"]).upper():
-                        log.warning("[%s] l'agent si dichiara cliente %r ma usa il webhook di %s: controlla il suo config.json",
-                                    rel, declared[:20], p["client"])
+                    it = self.item(rel, offset, line)
                 except (ValueError, KeyError, TypeError, AttributeError) as e:
                     log.error("[%s] riga non valida, scartata: %s", rel, e)
                     self.reject(client, line, f"riga non valida: {e}")
                 else:
-                    esito, detail = self.post(body)
-                    if esito == "riprova":
-                        log.warning("[%s] InventoryOne non disponibile (%s): riprovo al prossimo giro", rel, detail)
+                    esito, detail = self.dest.deliver(it)
+                    if esito == RETRY:
+                        log.warning("[%s] %s non disponibile (%s): riprovo al prossimo giro", rel, self.dest.name, detail)
                         return False
-                    if esito == "rifiutato":
-                        log.error("[%s] rapporto rifiutato da InventoryOne (%s): messo in rejected/", rel, detail)
+                    if esito == REJECT:
+                        log.error("[%s] rapporto rifiutato (%s): messo in rejected/", rel, detail)
                         self.reject(client, line, detail)
                     else:
-                        log.info("[%s] rapporto consegnato (%d byte)", rel, len(body))
-            offset += size
+                        log.info("[%s] rapporto di %s consegnato: %s", rel, it["agent_host"] or "?", detail)
+            offset += len(line) + 1
             self.state.offsets[rel] = offset
             self.state.save()
         return True
 
-    # ---------------------------------------------------------------- pulizia
     def cleanup(self) -> None:
-        """Toglie i file più vecchi di RETENTION_DAYS, ma solo se già consegnati (o se la consegna è spenta)."""
+        """Toglie i file più vecchi di RETENTION_DAYS, ma solo se già consegnati (o se non c'è destinazione)."""
         limit = dt.date.today() - dt.timedelta(days=self.retention)
         for rel, p in self.files():
             day = dt.date.fromisoformat(FILE_RE.match(rel).group("day"))
-            done = not self.url or self.state.offsets.get(rel, 0) >= p.stat().st_size
+            done = self.dest is None or self.state.offsets.get(rel, 0) >= p.stat().st_size
             if day < limit and done:
                 p.unlink()
                 self.state.offsets.pop(rel, None)
@@ -180,7 +228,7 @@ class Forwarder:
         self.state.save()
 
     def cycle(self) -> None:
-        if self.url:
+        if self.dest:
             for rel, path in self.files():
                 if not self.forward_file(rel, path):
                     break
@@ -188,24 +236,35 @@ class Forwarder:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Consegna a InventoryOne i rapporti archiviati da Tornado")
+    ap = argparse.ArgumentParser(description="Consegna i rapporti archiviati da Tornado")
     ap.add_argument("--once", action="store_true", help="un solo giro")
-    ap.add_argument("--status", action="store_true", help="mostra cosa aspetta di essere consegnato")
+    ap.add_argument("--status", action="store_true", help="destinazione e cosa aspetta di essere consegnato")
+    ap.add_argument("--check", action="store_true", help="prova la connessione alla destinazione")
     a = ap.parse_args()
     logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(levelname)s %(message)s")
     conf = load_conf(CONF)
     fw = Forwarder(conf)
+    where = fw.dest.name if fw.dest else "nessuna (si archivia soltanto)"
 
     if a.status:
         pend = fw.pending()
-        print(f"Consegna a InventoryOne: {'attiva → ' + fw.url if fw.url else 'spenta (INVENTORYONE_URL vuoto): si archivia soltanto'}")
+        print(f"Destinazione: {where}")
         print(f"File in archivio: {len(fw.files())}; da consegnare: {len(pend)}")
         for rel, n in pend.items():
             print(f"  {rel}: {n} byte")
         return 0
+    if a.check:
+        if not fw.dest:
+            print("Nessuna destinazione configurata (DB_HOST in collector.conf)")
+            return 1
+        try:
+            print(f"{where}: {fw.dest.check()}")
+            return 0
+        except Exception as e:
+            print(f"{where}: NON raggiungibile: {type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}")
+            return 1
 
-    if not fw.url:
-        log.warning("INVENTORYONE_URL vuoto: i rapporti restano solo in archivio")
+    log.info("destinazione: %s", where)
 
     def _stop(*_):
         global stop

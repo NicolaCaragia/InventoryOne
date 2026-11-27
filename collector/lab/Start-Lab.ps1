@@ -1,14 +1,14 @@
 ﻿<#
 .SYNOPSIS
-    Laboratorio in localhost della VM collector: agent su Windows → Tornado in WSL → archivio → forwarder → InventoryOne finto.
+    Laboratorio in localhost della VM collector: agent su Windows → Tornado in WSL → archivio → forwarder → PostgreSQL.
 
 .DESCRIPTION
     Usa la configurazione vera di collector\config e l'agent di agent\inventory (copiato in -LabDir).
-    Richiede WSL Debian con Tornado compilato in /root/tornado-src (vedi collector\README.md).
+    Richiede WSL Debian con Tornado compilato in /root/tornado-src, postgresql e python3-psycopg (vedi collector\README.md).
 
         .\Start-Lab.ps1                   avvia tutto
         & "$LabDir\agent\agent.ps1"       l'agent esegue i check e invia
-        .\Show-Lab.ps1                    archivio, consegne a InventoryOne, stato del forwarder
+        .\Show-Lab.ps1                    archivio, righe nel database, stato del forwarder
         .\Stop-Lab.ps1                    ferma tutto
 #>
 param([string]$LabDir = 'C:\temp\Claude\lab-collector')
@@ -20,7 +20,7 @@ function ConvertTo-WslPath([string]$p) { '/mnt/' + $p.Substring(0, 1).ToLower() 
 
 New-Item -ItemType Directory -Path $LabDir -Force | Out-Null
 function New-Token { -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 40 | ForEach-Object { [char]$_ }) }
-foreach ($t in '.token-agent', '.token-ingest') {
+foreach ($t in '.token-agent', '.password-db') {
     $f = Join-Path $LabDir $t
     if (-not (Test-Path $f)) { New-Token | Set-Content -Path $f -NoNewline -Encoding ASCII }
 }

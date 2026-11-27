@@ -1,7 +1,8 @@
 # VM collector
 
-La VM che riceve da Internet i rapporti degli agent (vedi `agent/inventory`), li archivia e li consegna a
-InventoryOne. È l'unica macchina esposta: InventoryOne resta in rete interna.
+La VM che riceve i rapporti degli agent (vedi `agent/inventory`), li archivia e li scrive nel database di
+InventoryOne (PostgreSQL sulla VM ToolsCloud). È la sola macchina che gli agent raggiungono; il database resta nella
+rete interna e non è esposto.
 
 ```
  Agent (server di management del cliente)
@@ -16,40 +17,75 @@ InventoryOne. È l'unica macchina esposta: InventoryOne resta in rete interna.
 │   ▼  executor archive                                                                             │
 │ /var/lib/inventoryone-collector/archive/<CLIENTE>/<AAAA-MM-GG>.jsonl   un rapporto per riga       │
 │   ▼                                                                                               │
-│ inventoryone-forwarder   legge l'archivio, consegna, ricorda fin dove è arrivato                  │
+│ inventoryone-forwarder   legge l'archivio, inserisce nel database, ricorda fin dove è arrivato    │
 └───┼───────────────────────────────────────────────────────────────────────────────────────────────┘
-    ▼  HTTPS, POST /api/collector/reports, Authorization: Bearer INGEST_TOKEN
- InventoryOne (rete interna)
+    ▼  PostgreSQL 5432 (rete interna), utente inventoryone_collector: può solo inserire
+ VM ToolsCloud: database inventoryone, tabella collector_reports  →  InventoryOne li elabora (Macchine)
 ```
 
 ## Perché l'archivio e il forwarder
 
-Tornado non consegna direttamente a InventoryOne: scrive ogni rapporto su disco, e un servizio a parte (il
-forwarder) lo consegna.
-- **Non si perde niente.** Se InventoryOne è fermo, anche per giorni, i rapporti restano in archivio e partono appena
+Tornado non scrive direttamente nel database: scrive ogni rapporto su disco, e un servizio a parte (il forwarder)
+lo inserisce.
+- **Non si perde niente.** Se il database è fermo, anche per giorni, i rapporti restano in archivio e partono appena
   torna su, nell'ordine in cui sono arrivati. Lo stato (`forwarder/state.json`) sopravvive ai riavvii.
-- **Nessun limite di dimensione.** Un rapporto con centinaia di VM (vCenter) non passa come argomento di uno script.
+- **Niente doppioni.** Ogni riga del database ha la sua origine (file e posizione nell'archivio): se un rapporto viene
+  inserito due volte (per esempio dopo un riavvio a metà), il database tiene solo il primo.
 - **Si vede cosa è arrivato.** Un file per cliente e per giorno; si tengono `RETENTION_DAYS` giorni (predefinito 30),
-  e un file si toglie solo dopo che è stato consegnato.
-- **InventoryOne può arrivare dopo.** Senza `INVENTORYONE_URL` la VM archivia soltanto.
+  e un file si toglie solo dopo che è stato inserito.
+- **Il database può arrivare dopo.** Senza `DB_HOST` la VM archivia soltanto.
 
 ## Installazione
 
-VM **Debian 12**, 2 core, **4 GB di RAM** (per compilare Tornado; dopo ne basta 1), 20 GB di disco, in DMZ.
-Da Internet: porta **443**. Dalla VM verso la rete interna: solo la 443 di InventoryOne.
+### 1. Sulla VM ToolsCloud: tabella, utente e accesso al database
+
+Una volta, come amministratore. Sceglierai una password per l'utente del collector: serve anche al punto 2.
 
 ```bash
-git clone -b automation https://github.com/NicolaCaragia/InventoryOne.git
+git clone -b automation <repository>  &&  cd InventoryOne           # oppure copia solo collector/sql/
+sudo -u postgres psql -d inventoryone -v ON_ERROR_STOP=1 -v pw="PASSWORD-DEL-COLLECTOR" -f collector/sql/collector-reports.sql
+```
+Crea la tabella `collector_reports` e l'utente `inventoryone_collector`, che **può solo inserire in quella tabella**:
+non legge e non modifica nient'altro. L'utente di InventoryOne la può leggere e segnare i rapporti come elaborati.
+
+Poi PostgreSQL deve accettare connessioni dalla VM collector (oggi ascolta solo sulla macchina stessa).
+Sostituisci `IP-TOOLSCLOUD` (l'indirizzo della VM ToolsCloud) e `15` (la versione: `ls /etc/postgresql`):
+```bash
+# ascolta anche sull'indirizzo della rete interna
+sudo sed -i "s/^#\?listen_addresses.*/listen_addresses = 'localhost,IP-TOOLSCLOUD'/" /etc/postgresql/15/main/postgresql.conf
+# solo la VM collector, solo questo utente, solo questo database, con password
+echo "host inventoryone inventoryone_collector 10.254.254.71/32 scram-sha-256" | sudo tee -a /etc/postgresql/15/main/pg_hba.conf
+sudo systemctl restart postgresql
+# se c'è il firewall: la 5432 solo dalla VM collector
+sudo ufw allow from 10.254.254.71 to any port 5432 proto tcp
+```
+
+### 2. La VM collector
+
+VM **Debian 12**, 2 core, **4 GB di RAM** (per compilare Tornado; dopo ne basta 1), 20 GB di disco.
+Gli agent la raggiungono sulla porta **443**; lei raggiunge il database sulla **5432** della VM ToolsCloud.
+
+```bash
+git clone -b automation git@github.com:NicolaCaragia/InventoryOne.git    # con la deploy key (sola lettura)
 cd InventoryOne
 sudo ./collector/install.sh
 ```
-Chiede: nome o IP pubblico della VM, indirizzo e token di InventoryOne (si possono lasciare vuoti: per ora si
-archivia soltanto), giorni di archivio. Poi installa i pacchetti, **compila Tornado** (15-30 minuti con 2 core),
-crea l'utente `tornado`, il **certificato self-signed** e i servizi `tornado-engine`, `tornado-webhook-collector`,
-`inventoryone-forwarder` e `caddy`. Alla fine stampa l'indirizzo per gli agent e l'**impronta del certificato**.
 
-Si può rilanciare per aggiornare: webhook dei clienti, archivio e certificato restano (il certificato si rifà solo se
-cambia il nome pubblico).
+| Domanda | Risposta |
+|---|---|
+| Nome o IP della VM | quello con cui gli agent la raggiungono (laboratorio: `10.254.254.71`) |
+| Indirizzo del database | IP della VM ToolsCloud (Invio = nessuno: per ora si archivia soltanto) |
+| Porta, nome del database, utente | Invio: `5432`, `inventoryone`, `inventoryone_collector` |
+| Password | quella scelta al punto 1 |
+| Cifratura | `prefer` (usa TLS se il database lo offre) o `require` (obbligatoria) |
+| Giorni di archivio | Invio: 30 |
+
+Poi installa i pacchetti, **compila Tornado** (15-30 minuti con 2 core), crea l'utente `tornado`, il **certificato
+self-signed** e i servizi `tornado-engine`, `tornado-webhook-collector`, `inventoryone-forwarder` e `caddy`; alla fine
+**prova la connessione al database** e stampa l'indirizzo per gli agent e l'**impronta del certificato**.
+
+Si può rilanciare per aggiornare o cambiare il database: webhook dei clienti, archivio e certificato restano (il
+certificato si rifà solo se cambia il nome della VM).
 
 ## Clienti
 
@@ -60,60 +96,68 @@ sudo collector-client rename ACME01 "ACME SpA"    # cambia il nome, il token res
 sudo collector-client remove ACME01               # gli invii del cliente vengono rifiutati
 sudo collector-client list                        # codice e nome
 ```
-Codice e nome del cliente stanno nel webhook, non li sceglie l'agent: un agent può inviare solo per il suo cliente.
-L'agent invia anche il codice del suo `config.json`: se non coincide con il webhook (per esempio un config copiato da
-un altro cliente) il rapporto viene comunque archiviato e il forwarder lo segnala nel log.
+Codice e nome del cliente stanno nel webhook, non li sceglie l'agent: un agent può inviare solo per il suo cliente,
+e nel database finiscono codice e nome del webhook. L'agent invia anche il codice del suo `config.json`: se non
+coincide (per esempio un config copiato da un altro cliente) il rapporto si inserisce comunque, il forwarder lo
+segnala nel log e nella riga resta `agent_client` diverso da `client_code`.
 
 ## Dove sta ogni cosa
 
 | Percorso | Contenuto |
 |---|---|
-| `/etc/inventoryone-collector/collector.conf` | nome pubblico, impronta del certificato, InventoryOne, token, giorni di archivio |
+| `/etc/inventoryone-collector/collector.conf` | nome della VM, impronta del certificato, **sezione database** (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE`), giorni di archivio |
 | `/etc/inventoryone-collector/tls/` | certificato self-signed e chiave (leggibili solo da Caddy) |
 | `/etc/tornado/` | engine: configurazione e regola (`rules.d/inventoryone/rules/010_archivia.json`) |
-| `/etc/tornado_webhook_collector/webhooks/` | un file per cliente, con il suo token (leggibile solo da root e `tornado`) |
+| `/etc/tornado_webhook_collector/webhooks/` | un file per cliente, con codice, nome e token (leggibile solo da root e `tornado`) |
 | `/var/lib/inventoryone-collector/archive/` | i rapporti ricevuti |
-| `/var/lib/inventoryone-collector/forwarder/` | stato della consegna e rapporti rifiutati da InventoryOne |
+| `/var/lib/inventoryone-collector/forwarder/` | stato della consegna e righe rifiutate (dati non validi) |
 | `/opt/inventoryone-collector/` | forwarder e modello del webhook |
+
+Per cambiare il database basta modificare la sezione in `collector.conf` e `sudo systemctl restart inventoryone-forwarder`
+(oppure rilanciare `install.sh`).
 
 | Cosa | Comando |
 |---|---|
 | Stato dei servizi | `systemctl status caddy tornado-engine tornado-webhook-collector inventoryone-forwarder` |
 | Messaggi | `journalctl -u tornado-engine -u tornado-webhook-collector -u inventoryone-forwarder -n 50` |
+| Prova del database | `sudo -u tornado python3 /opt/inventoryone-collector/forwarder.py --check` |
 | Cosa resta da consegnare | `sudo -u tornado python3 /opt/inventoryone-collector/forwarder.py --status` |
 | Ultimi rapporti di un cliente | `tail -n 1 /var/lib/inventoryone-collector/archive/ACME01/$(date -u +%F).jsonl` |
+| Sul database (ToolsCloud) | `sudo -u postgres psql -d inventoryone -c "select id, client_code, agent_host, received_at from collector_reports order by id desc limit 10"` |
 
 ## Sicurezza
 
-- Da Internet risponde solo Caddy, e solo a `POST /event/inv-CODICE`; collector, engine e forwarder ascoltano solo
+- Agli agent risponde solo Caddy, e solo a `POST /event/inv-CODICE`; collector, engine e forwarder ascoltano solo
   sulla VM. Caddy non tiene il registro degli accessi e il collector logga a livello `warn`: i token, che viaggiano
   nell'indirizzo, non finiscono nei log.
 - Cliente e giorno diventano parte del percorso del file: la regola li accetta solo se sono un codice cliente valido e
   una data, quindi un agent non può scrivere fuori dalla sua cartella.
+- Verso il database la VM usa un utente che **può solo inserire** in `collector_reports`: anche se la VM fosse
+  compromessa, da lì non si leggono né si modificano i dati di InventoryOne. PostgreSQL accetta quell'utente solo
+  dall'IP della VM (`pg_hba.conf`). La password sta in `collector.conf`, leggibile solo da root e `tornado`.
 - I servizi girano con l'utente `tornado`, senza privilegi; possono scrivere solo in `/var/lib/inventoryone-collector`.
-- **Certificato self-signed** (laboratorio). L'agent dovrà riconoscerlo dalla sua impronta SHA-256: è il prossimo passo
-  (oggi l'agent accetta solo certificati validi, o `http://localhost` per le prove). In produzione, con un nome DNS
-  pubblico, si può passare a Let's Encrypt cambiando solo il Caddyfile.
+- **Certificato self-signed** (laboratorio): l'agent lo accetta se è importato tra le radici attendibili del server di
+  management, oppure (da fare) riconoscendolo dalla sua impronta SHA-256. In produzione, con un nome DNS pubblico, si
+  può passare a Let's Encrypt cambiando solo il Caddyfile.
 
 ## Laboratorio in localhost
 
-Tutta la catena su un PC Windows con WSL Debian, con **la configurazione vera** di `collector/config`; al posto di
-InventoryOne un server finto che registra cosa riceve (e si può «spegnere»).
+Tutta la catena su un PC Windows con WSL Debian, con **la configurazione vera** di `collector/config` e un PostgreSQL
+di prova preparato con lo stesso `collector/sql/collector-reports.sql`.
 
 Una volta, in WSL: Tornado compilato in `/root/tornado-src` (come in `install.sh`:
-`cargo build --release -p tornado_engine -p tornado_webhook_collector`). Poi, in PowerShell:
+`cargo build --release -p tornado_engine -p tornado_webhook_collector`) e `apt install postgresql python3-psycopg`.
+Poi, in PowerShell:
 ```powershell
 cd collector\lab
-.\Start-Lab.ps1                                   # Tornado, forwarder e InventoryOne finto in WSL; agent di prova
+.\Start-Lab.ps1                                   # Tornado, forwarder e PostgreSQL in WSL; agent di prova
 & C:\temp\Claude\lab-collector\agent\agent.ps1    # l'agent legge questo PC e invia
-.\Show-Lab.ps1                                    # archivio, consegne, stato del forwarder
+.\Show-Lab.ps1                                    # archivio, righe nel database, stato del forwarder
 .\Stop-Lab.ps1
 ```
-Per simulare InventoryOne fermo: crea il file `C:\temp\Claude\lab-collector\inventoryone-spento` (i rapporti restano in
-archivio); toglilo e in pochi secondi vengono consegnati.
 
 ## Da fare
 
-- nell'agent: controllo dell'impronta del certificato (pinning)
-- in InventoryOne: `POST /api/collector/reports` e la tabella Macchine
+- in InventoryOne: leggere `collector_reports` e aggiornare la tabella Macchine
+- nell'agent: controllo dell'impronta del certificato (pinning), per i clienti veri
 - `install.sh` provato su una VM vera

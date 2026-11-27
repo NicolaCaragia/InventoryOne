@@ -34,17 +34,25 @@ export DEBIAN_FRONTEND=noninteractive
 
 # ---------------------------------------------------------------- domande
 step "Configurazione"
-say "Questa VM riceve da Internet i rapporti degli agent, li archivia e (quando c'è) li consegna a InventoryOne."
-ask SITE "Nome pubblico o IP pubblico con cui gli agent raggiungono questa VM" "$(conf_get PUBLIC_NAME)"
+say "Questa VM riceve i rapporti degli agent, li archivia e li consegna al database di InventoryOne (VM ToolsCloud)."
+ask SITE "Nome o IP con cui gli agent raggiungono questa VM" "$(conf_get PUBLIC_NAME)"
 [[ "$SITE" =~ ^[A-Za-z0-9.-]+$ ]] || die "Nome o IP non valido."
-ask INV_URL "Indirizzo di InventoryOne visto da qui (Invio = nessuno: per ora si archivia soltanto)" "$(conf_get INVENTORYONE_URL)"
-[ -z "$INV_URL" ] || [[ "$INV_URL" =~ ^https?:// ]] || die "L'indirizzo deve iniziare con https:// (o http://)."
-TOKEN="$(conf_get INGEST_TOKEN)"; INV_CA="$(conf_get INVENTORYONE_CA)"
-if [ -n "$INV_URL" ]; then
-  read -r -s -p "INGEST_TOKEN di InventoryOne${TOKEN:+ [Invio = lascia quello attuale]}: " t; echo
-  TOKEN="${t:-$TOKEN}"; [ "${#TOKEN}" -ge 32 ] || die "Token mancante o troppo corto."
-  ask INV_CA "Certificato radice di InventoryOne, se interno (Invio = nessuno)" "$INV_CA"
-  [ -z "$INV_CA" ] || [ -f "$INV_CA" ] || die "File non trovato: $INV_CA"
+
+# --- database di InventoryOne (PostgreSQL sulla VM ToolsCloud). Vuoto = per ora si archivia soltanto.
+say ""
+say "Database di InventoryOne (PostgreSQL sulla VM ToolsCloud). Prima, su quella VM: collector/sql/collector-reports.sql"
+ask DB_HOST "Indirizzo del database (Invio = nessuno: per ora si archivia soltanto)" "$(conf_get DB_HOST)"
+DB_PORT="$(conf_get DB_PORT)"; DB_NAME="$(conf_get DB_NAME)"; DB_USER="$(conf_get DB_USER)"
+DB_PASSWORD="$(conf_get DB_PASSWORD)"; DB_SSLMODE="$(conf_get DB_SSLMODE)"
+if [ -n "$DB_HOST" ]; then
+  [[ "$DB_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || die "Indirizzo del database non valido."
+  ask DB_PORT "Porta" "${DB_PORT:-5432}"; [[ "$DB_PORT" =~ ^[0-9]+$ ]] || die "Porta non valida."
+  ask DB_NAME "Nome del database" "${DB_NAME:-inventoryone}"
+  ask DB_USER "Utente del collector" "${DB_USER:-inventoryone_collector}"
+  read -r -s -p "Password dell'utente ${DB_USER}${DB_PASSWORD:+ [Invio = lascia quella attuale]}: " t; echo
+  DB_PASSWORD="${t:-$DB_PASSWORD}"; [ -n "$DB_PASSWORD" ] || die "Password mancante."
+  ask DB_SSLMODE "Cifratura verso il database: prefer (se disponibile) o require (obbligatoria)" "${DB_SSLMODE:-prefer}"
+  [[ "$DB_SSLMODE" =~ ^(disable|prefer|require|verify-ca|verify-full)$ ]] || die "Valore non valido."
 fi
 ask RETENTION "Giorni per cui tenere l'archivio dei rapporti" "$(conf_get RETENTION_DAYS)"
 RETENTION=${RETENTION:-30}; [[ "$RETENTION" =~ ^[0-9]+$ ]] || die "Numero di giorni non valido."
@@ -52,8 +60,8 @@ RETENTION=${RETENTION:-30}; [[ "$RETENTION" =~ ^[0-9]+$ ]] || die "Numero di gio
 # ---------------------------------------------------------------- pacchetti
 step "Pacchetti"
 apt-get update -q >/dev/null
-apt-get install -y -q build-essential pkg-config libssl-dev git curl ca-certificates openssl python3 caddy >/dev/null
-ok "build-essential, git, openssl, python3, caddy"
+apt-get install -y -q build-essential pkg-config libssl-dev git curl ca-certificates openssl python3 python3-psycopg caddy >/dev/null
+ok "build-essential, git, openssl, python3 (con psycopg per PostgreSQL), caddy"
 
 # ---------------------------------------------------------------- Tornado
 step "Tornado ($TORNADO_REF)"
@@ -104,13 +112,21 @@ chown root:caddy $TLS/collector.key $TLS/collector.crt; chmod 640 $TLS/collector
 FP=$(openssl x509 -in $TLS/collector.crt -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':')
 
 ( umask 077; cat > $CONF <<CONF
-# VM collector (scritto da collector/install.sh)
+# VM collector (scritto da collector/install.sh). Dopo una modifica:  sudo systemctl restart inventoryone-forwarder
+
+# --- questa VM
 PUBLIC_NAME=$SITE
 TLS_FINGERPRINT=$FP
-INVENTORYONE_URL=$INV_URL
-INGEST_TOKEN=$TOKEN
-INVENTORYONE_CA=$INV_CA
 RETENTION_DAYS=$RETENTION
+
+# --- database di InventoryOne (PostgreSQL sulla VM ToolsCloud): qui il forwarder consegna i rapporti
+#     DB_HOST vuoto = nessuna consegna, si archivia soltanto. Tabella e utente: collector/sql/collector-reports.sql
+DB_HOST=$DB_HOST
+DB_PORT=${DB_PORT:-5432}
+DB_NAME=${DB_NAME:-inventoryone}
+DB_USER=${DB_USER:-inventoryone_collector}
+DB_PASSWORD=$DB_PASSWORD
+DB_SSLMODE=${DB_SSLMODE:-prefer}
 CONF
 )
 chown root:tornado $CONF; chmod 640 $CONF
@@ -130,9 +146,14 @@ systemctl enable -q caddy && systemctl reload-or-restart caddy
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow 443/tcp >/dev/null; ok "ufw: aperta la 443"; fi
 ok "tornado-engine, inventoryone-forwarder e caddy attivi (il collector parte con il primo cliente)"
 
+if [ -n "$DB_HOST" ]; then
+  if out=$(sudo -u tornado python3 $APP_DIR/forwarder.py --check 2>&1); then ok "$out"
+  else warn "$out"; warn "Controlla su ToolsCloud: collector-reports.sql, listen_addresses, pg_hba.conf e firewall (vedi collector/README.md)"; fi
+fi
+
 step "Fatto"
 say "Indirizzo per gli agent:   https://$SITE/event/inv-CODICE"
 say "Impronta del certificato:  $FP"
 say "Primo cliente:             sudo collector-client add CODICE"
-say "Stato della consegna:      sudo -u tornado python3 $APP_DIR/forwarder.py --status"
+say "Stato della consegna:      sudo -u tornado python3 $APP_DIR/forwarder.py --status   (e --check)"
 say "Archivio:                  $DATA_DIR/archive/<CLIENTE>/<giorno>.jsonl"
