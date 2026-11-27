@@ -1,0 +1,8 @@
+# dati di ogni installazione: non vanno nel repository
+config.json
+agent-id
+secrets/
+logs/
+# Python portabile: si scarica con tools\Get-PortablePython.ps1
+python/
+__pycache__/

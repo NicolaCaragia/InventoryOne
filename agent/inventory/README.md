@@ -1,0 +1,151 @@
+# Agent di InventoryOne
+
+Un agent per cliente, su un **server di management Windows**. Non sta sugli apparati: li interroga lui
+(API, SNMP, WinRM, SSH…) lanciando degli **script**, e manda tutti i risultati in un unico rapporto a Tornado.
+
+```
+inventory\
+├── agent.ps1               l'esecutore: legge config.json, lancia gli script, raccoglie, invia
+├── config.json             cosa lanciare e con quali argomenti (parti da config.example.json)
+├── secrets\                credenziali cifrate, una per file (create da agent.ps1 -AddSecret)
+├── scripts\
+│   ├── _lib\inventory_agent.py   aiuti comuni per gli script Python
+│   ├── esempi\esempio.py         esempio Python
+│   ├── esempi\esempio.ps1        esempio PowerShell (legge questo server)
+│   └── requirements.txt          librerie Python per gli script
+├── tools\Get-PortablePython.ps1  prepara python\ (Python portabile)
+├── python\                 Python portabile (non nel repository: lo crea Get-PortablePython.ps1)
+└── logs\                   agent.log e last-report.json (l'ultimo rapporto)
+```
+
+L'agent non sa niente dei vendor. Per aggiungere un vendor si aggiunge uno script in `scripts\` e una riga in
+`config.json`: l'agent non si tocca.
+
+## config.json
+
+```json
+{
+  "client": "ACME01",
+  "send": { "url": "https://inv-agent.azienda.it/event/inv-ACME01", "secret": "tornado", "proxy": "" },
+  "defaults": { "timeout": 120 },
+  "checks": [
+    { "name": "fw01", "note": "cluster HA sede", "script": "fortinet/fortigate.py",
+      "args": { "host": "10.0.0.254", "port": 443 }, "secret": "fw01-api", "timeout": 60 }
+  ]
+}
+```
+
+| Campo | Significato |
+|---|---|
+| `client` | codice cliente di InventoryOne (informativo: quello che conta è il webhook di Tornado) |
+| `send.url` | webhook di Tornado del cliente; deve essere `https://` |
+| `send.secret` | nome della credenziale con il token del webhook |
+| `defaults.timeout` | secondi dopo cui un check viene fermato (predefinito 120) |
+| `checks[].name` | nome del check, unico; finisce nel rapporto accanto alle macchine che ha trovato |
+| `checks[].script` | percorso dentro `scripts\`; `.py` (Python portabile) o `.ps1` (PowerShell) |
+| `checks[].args` | argomenti per lo script: diventano `--chiave valore` (Python) o `-Chiave valore` (PowerShell); `true` = solo l'opzione |
+| `checks[].secret` | nome della credenziale da passare allo script (facoltativo) |
+| `checks[].timeout` | tempo massimo solo per questo check (facoltativo) |
+| `checks[].enabled` | `false` per spegnere un check senza toglierlo |
+| `checks[].note` | testo libero, l'agent lo ignora (JSON non ammette commenti) |
+
+Nel `config.json` non ci sono mai password: solo il **nome** della credenziale.
+
+## Credenziali
+
+```powershell
+.\agent.ps1 -AddSecret fw01-api            # chiede utente e password
+.\agent.ps1 -AddSecret tornado -Token      # chiede un token
+.\agent.ps1 -ListSecrets                   # elenca i nomi
+.\agent.ps1 -RemoveSecret fw01-api
+```
+Le credenziali sono cifrate con DPAPI a livello di macchina: si decifrano solo su questo server (anche
+dall'attività pianificata che gira come SYSTEM). La cartella `secrets\` è accessibile solo a SYSTEM e Amministratori.
+Copiare la cartella su un altro server non porta con sé credenziali utilizzabili: vanno reinserite.
+
+## Il contratto degli script
+
+Ogni script, Python o PowerShell, deve comportarsi così:
+
+| | |
+|---|---|
+| **Argomenti** | quelli di `args` (`--host 10.0.0.1 --port 443`) |
+| **Credenziali** | nelle variabili d'ambiente `INV_USER`, `INV_PASSWORD`, `INV_TOKEN` — mai sulla riga di comando |
+| **Altre variabili** | `INV_CLIENT` (codice cliente), `INV_CHECK` (nome del check) |
+| **Risultato** | su stdout un solo JSON: `{"machines": [ ... ]}`; codice di uscita **0** |
+| **Errore** | codice di uscita **diverso da 0**, messaggio su stderr (l'ultima riga finisce nel rapporto) |
+| **Tempo** | se supera il timeout, l'agent lo ferma (con tutti i processi figli) e registra l'errore |
+
+Una macchina:
+
+```json
+{ "kind": "firewall", "vendor": "Fortinet", "name": "FW-01", "model": "FortiGate 200F",
+  "serial": "FG200FT922900001", "version": "7.4.5", "cluster": "FW-HA", "runs_on": "", "extra": { } }
+```
+
+- `kind`: `firewall`, `hypervisor`, `server`, `host`, `switch`, `storage`, `appliance`
+- `kind`, `vendor`, `name` obbligatori; il resto se lo script lo conosce
+- `serial` è ciò che identifica la macchina in InventoryOne: se c'è, mettilo
+- `extra`: dati aggiuntivi liberi (InventoryOne li conserva, non li interpreta)
+
+In Python basta usare l'aiuto comune, che rispetta il contratto da solo:
+
+```python
+from inventory_agent import CheckError, credentials, machine, parser, run
+
+def check(a):
+    cred = credentials()
+    ...                                    # interroga a.host
+    if non_risponde:
+        raise CheckError(f"{a.host}: timeout")
+    return [machine(kind="firewall", vendor="Fortinet", name="FW-01", version="7.4.5", serial="FG...")]
+
+p = parser("Stato di un FortiGate")
+p.add_argument("--host", required=True)
+run(check, p)
+```
+
+**Script presi da altri repository** (per esempio plugin Nagios/Icinga che stampano `OK - FortiOS v7.4.5`):
+non si modificano; si scrive un piccolo script che li lancia e converte la loro uscita nel JSON.
+
+## Il rapporto
+
+L'agent unisce i risultati di tutti i check (anche quelli falliti) e manda a Tornado `{"report": "<JSON>"}`:
+
+```json
+{
+  "schema": 1,
+  "agent": { "id": "…guid stabile…", "version": "0.1.0", "host": "SRV-MGMT01" },
+  "client": "ACME01",
+  "started": "2026-11-27T08:00:00Z", "finished": "2026-11-27T08:00:40Z",
+  "machines": [ { "kind": "firewall", "vendor": "Fortinet", "name": "FW-01", "check": "fw01", "...": "..." } ],
+  "checks":   [ { "name": "fw01", "script": "fortinet/fortigate.py", "ok": true,  "ms": 812, "machines": 2, "error": "" },
+                { "name": "fw02", "script": "fortinet/fortigate.py", "ok": false, "ms": 60000, "machines": 0,
+                  "error": "Tempo scaduto: il check non ha risposto entro 60 secondi" } ]
+}
+```
+L'ultimo rapporto resta in `logs\last-report.json`.
+
+## Comandi
+
+```powershell
+.\agent.ps1                 # esegue tutti i check e invia
+.\agent.ps1 -DryRun         # esegue tutti i check e mostra il rapporto, senza inviare
+.\agent.ps1 -Check fw01     # esegue un solo check e mostra stdout, stderr e se rispetta il contratto
+```
+
+## Python portabile
+
+Una volta, su un PC con Internet:
+```powershell
+.\tools\Get-PortablePython.ps1
+```
+Scarica da python.org la distribuzione «embeddable» ufficiale in `python\`, installa pip e le librerie di
+`scripts\requirements.txt`. Poi la cartella `inventory\` si copia così com'è sul server di management: lì non serve
+installare niente né avere Internet per Python.
+
+## Da fare
+
+- gli script dei vendor (primo: Fortinet)
+- installazione come attività pianificata
+- la parte di InventoryOne che riceve il rapporto (tabella Macchine) e la parte Tornado (dal branch `agent-tornado`)

@@ -1,0 +1,34 @@
+{
+  "client": "ACME01",
+  "send": {
+    "url": "https://inv-agent.azienda.it/event/inv-ACME01",
+    "secret": "tornado",
+    "proxy": ""
+  },
+  "defaults": {
+    "timeout": 120
+  },
+  "checks": [
+    {
+      "name": "esempio-py",
+      "note": "script di esempio in Python: da togliere",
+      "script": "esempi/esempio.py",
+      "args": { "host": "10.0.0.1" },
+      "secret": "esempio"
+    },
+    {
+      "name": "esempio-ps1",
+      "note": "script di esempio in PowerShell, legge questo server: da togliere",
+      "script": "esempi/esempio.ps1"
+    },
+    {
+      "name": "fw01",
+      "note": "esempio di check vero (lo script fortinet/fortigate.py arriverà dopo)",
+      "enabled": false,
+      "script": "fortinet/fortigate.py",
+      "args": { "host": "10.0.0.254", "port": 443 },
+      "secret": "fw01-api",
+      "timeout": 60
+    }
+  ]
+}
