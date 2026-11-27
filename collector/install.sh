@@ -75,7 +75,9 @@ fi
 git -C $BUILD_DIR/src fetch -q origin && git -C $BUILD_DIR/src checkout -q "$TORNADO_REF"
 if [ "$(cat $BUILD_DIR/built-ref 2>/dev/null)" != "$TORNADO_REF" ] || [ ! -x /usr/local/bin/tornado_engine ]; then
   say "Compilo engine e webhook collector (servono almeno 4 GB di RAM, o swap)..."
-  ( cd $BUILD_DIR/src && $CARGO_HOME/bin/cargo build -q --release -p tornado_engine -p tornado_webhook_collector )
+  # gli avvisi del compilatore (sul codice di Tornado, innocui) vanno nel log, non a schermo
+  ( cd $BUILD_DIR/src && $CARGO_HOME/bin/cargo build -q --release -p tornado_engine -p tornado_webhook_collector ) \
+    2> $BUILD_DIR/build.log || { tail -n 30 $BUILD_DIR/build.log; die "Compilazione non riuscita (log completo: $BUILD_DIR/build.log)"; }
   systemctl stop tornado-webhook-collector tornado-engine 2>/dev/null || true
   install -s -m 755 $BUILD_DIR/src/target/release/tornado_engine /usr/local/bin/
   install -s -m 755 $BUILD_DIR/src/target/release/tornado_webhook_collector /usr/local/bin/
@@ -90,7 +92,10 @@ step "File e configurazione"
 id tornado >/dev/null 2>&1 || useradd --system --home-dir $DATA_DIR --shell /usr/sbin/nologin tornado
 install -d -o tornado -g tornado -m 750 $DATA_DIR $DATA_DIR/archive $DATA_DIR/forwarder
 install -d -m 755 $APP_DIR $ENGINE_DIR $COLLECTOR_DIR
-install -d -o root -g tornado -m 750 $CONF_DIR $COLLECTOR_DIR/webhooks
+install -d -o root -g tornado -m 750 $COLLECTOR_DIR/webhooks
+# 751: Caddy (utente caddy) deve attraversare la cartella per leggere tls/, ma non può elencarla;
+# collector.conf (password del database) resta 640 root:tornado
+install -d -o root -g tornado -m 751 $CONF_DIR
 install -m 755 "$HERE/bin/forwarder.py" $APP_DIR/forwarder.py
 install -m 644 "$HERE/config/webhook_collector/webhook.json.template" $APP_DIR/
 install -m 755 "$HERE/bin/collector-client" /usr/local/sbin/collector-client
@@ -142,7 +147,9 @@ if ls $COLLECTOR_DIR/webhooks/inv-*.json >/dev/null 2>&1; then systemctl restart
 else systemctl stop tornado-webhook-collector 2>/dev/null || true; fi
 sed -e "s|@SITE@|$SITE|g" "$HERE/config/Caddyfile.template" > /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "Caddyfile non valido"
-systemctl enable -q caddy && systemctl reload-or-restart caddy
+systemctl enable -q caddy && systemctl restart caddy
+sleep 2
+ss -ltn | grep -q ':443 ' || { journalctl -u caddy -n 15 --no-pager; die "Caddy non è in ascolto sulla 443 (messaggi sopra)"; }
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow 443/tcp >/dev/null; ok "ufw: aperta la 443"; fi
 ok "tornado-engine, inventoryone-forwarder e caddy attivi (il collector parte con il primo cliente)"
 
