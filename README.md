@@ -1,17 +1,13 @@
 # Agent di InventoryOne
 
-Un agent per cliente, su un **server di management Windows**. Non sta sugli apparati: li interroga lui
-(API, SNMP, WinRM, SSH…) lanciando degli **script**, e manda tutti i risultati in un unico rapporto a Tornado.
+Un agent per cliente, su un **server di management Windows** (il *satellite*). Non sta sugli apparati: li interroga
+lui (API, SNMP, WinRM, SSH…) lanciando degli **script**, e manda tutti i risultati in un unico rapporto alla VM
+collector (Tornado). Altre macchine Windows possono fare da *agenti*: leggono solo se stesse e mandano il dato al
+satellite (vedi «Satellite e agenti»).
 
-Questo branch (`agent-automation`) contiene **solo l'agent**, già pronto: si scarica direttamente nella cartella in
-cui deve girare, senza il resto di InventoryOne.
-
-```powershell
-git clone -b agent-automation --single-branch git@github.com:NicolaCaragia/InventoryOne.git C:\inventory
-```
-(senza git: su GitHub, branch `agent-automation` → *Code → Download ZIP*, estrai in `C:\inventory` e lancia
-`Get-ChildItem C:\inventory -Recurse | Unblock-File`). La VM collector, a cui l'agent invia, sta nel branch `automation`
-(cartella `collector`).
+Questo branch (`agent-automation`) contiene **solo l'agent**, già pronto, compreso il Python portabile: sui server
+non si installa niente e non serve git. La VM collector, a cui l'agent invia, sta nel branch `automation`
+(cartella `collector`); InventoryOne, che riceve i dati, nello stesso branch.
 
 ## L'idea
 
@@ -40,20 +36,62 @@ quali apparati ci sono e con quale versione, senza scriverlo.
 - **Le credenziali non lasciano mai il server del cliente**: cifrate lì, passate agli script solo in memoria.
 - **Tornado** (webhook collector) è l'unica cosa esposta su Internet, in DMZ; InventoryOne resta in rete interna.
 - In **InventoryOne** i dati vanno in una tabella **Macchine** (riconosciute dal numero di serie), con lo storico
-  delle versioni e gli apparati che non rispondono.
-- Primo vendor: **Fortinet**.
+  delle versioni. Un cliente che non esiste ancora **si crea da solo** (senza tecnico assegnato). I Windows Server
+  diventano anche installazioni «Windows Server» (versione «2025 · 24H2 · 26100.4349»), visibili nella scheda del
+  cliente e nella Panoramica.
 
-Stato: in questo branch c'è **lo scheletro dell'agent** (esecutore, configurazione, credenziali, contratto degli
-script, Python portabile, esempi). Mancano gli script dei vendor, la parte Tornado e la parte InventoryOne
-(vedi «Da fare» in fondo).
+**Stato (novembre 2026):** la catena funziona in laboratorio dall'inizio alla fine: agent (e agenti tramite il
+satellite) → VM collector → database di InventoryOne → scheda del cliente. Check disponibile: versione di Windows.
+Da fare: vedi in fondo.
+
+## Installare su un server (senza git)
+
+1. **Copia la cartella** in `C:\Program Files\InventoryOne-Agent` (già protetta da Windows: solo gli amministratori
+   la modificano, e l'agent gira come SYSTEM). Su GitHub: branch `agent-automation` → *Code → Download ZIP*.
+   Se arriva da uno ZIP scaricato, sblocca i file (PowerShell come amministratore):
+   ```powershell
+   Get-ChildItem 'C:\Program Files\InventoryOne-Agent' -Recurse | Unblock-File
+   ```
+   *Se la metti altrove (es. `C:\inventory`) proteggila tu:* le cartelle nella radice di `C:\` sono modificabili da
+   tutti gli utenti, e chi modifica gli script li fa eseguire come SYSTEM:
+   `icacls C:\inventory /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"`
+2. **Sulla VM collector** crea il cliente: `sudo collector-client add CODICE "Nome cliente"` (stampa il token).
+3. **`config.json`**: parti da `config.example.json` (server di management) o da `config.agente.example.json`
+   (agente). Codice e nome del cliente come in `collector-client`.
+4. **Token** (solo sul server di management): `.\agent.ps1 -AddSecret tornado -Token`.
+5. **Certificato della VM collector** (laboratorio, certificato self-signed): sulla VM
+   `sudo grep TLS_FINGERPRINT /etc/inventoryone-collector/collector.conf`; copia sul server
+   `/etc/inventoryone-collector/tls/collector.crt`, controlla che l'impronta sia la stessa e importalo:
+   ```powershell
+   $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 .\collector.crt
+   [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData)) -replace '-'
+   Import-Certificate -FilePath .\collector.crt -CertStoreLocation Cert:\LocalMachine\Root
+   ```
+   (per i clienti veri sarà l'agent a riconoscere il certificato dall'impronta: vedi «Da fare»)
+6. **Prova**: `.\agent.ps1 -DryRun`, poi `.\agent.ps1`; in `logs\agent.log` deve comparire «risposta 200»
+   (verso il collector) o «risposta 202» (agente verso il satellite).
+7. **Ogni giorno, come SYSTEM** (gli agenti prima del satellite, per esempio 02:30 e 03:00):
+   ```powershell
+   Register-ScheduledTask -TaskName 'InventoryOne Agent' -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest `
+     -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\InventoryOne-Agent\agent.ps1"') `
+     -Trigger (New-ScheduledTaskTrigger -Daily -At 03:00)
+   ```
+8. **Satellite**: se riceve da agenti, nel suo `config.json` la sezione `"satellite": { "port": 5660 }` e una volta
+   `.\agent.ps1 -SetupListener` (come amministratore).
+
+**Aggiornare**: si sostituiscono i file lasciando i propri dati, per esempio
+`robocopy <cartella nuova> "C:\Program Files\InventoryOne-Agent" /E /XF config.json agent-id /XD secrets logs in-arrivo`.
 
 ## La cartella
 
 ```
-C:\inventory\               (la radice di questo branch)
+C:\Program Files\InventoryOne-Agent\     (la radice di questo branch)
 ├── agent.ps1               l'esecutore: legge config.json, lancia gli script, raccoglie, invia
-├── config.json             cosa lanciare e con quali argomenti (parti da config.example.json)
+├── config.json             cosa lanciare e con quali argomenti (non nel repository: si crea da un esempio)
+├── config.example.json     esempio per il server di management (satellite)
+├── config.agente.example.json   esempio per un agente (invia al satellite)
 ├── secrets\                credenziali cifrate, una per file (create da agent.ps1 -AddSecret)
+├── in-arrivo\              solo sul satellite: rapporti degli agenti non ancora inoltrati
 ├── scripts\
 │   ├── _lib\inventory_agent.py   aiuti comuni per gli script Python
 │   ├── esempi\esempio.py         esempio Python
@@ -86,8 +124,11 @@ L'agent non sa niente dei vendor. Per aggiungere un vendor si aggiunge uno scrip
 |---|---|
 | `client.code` | codice cliente di InventoryOne (3-12 lettere o numeri); deve coincidere con il webhook del cliente sulla VM collector, che altrimenti lo segnala |
 | `client.name` | nome del cliente (massimo 80 caratteri) |
-| `send.url` | webhook di Tornado del cliente; deve essere `https://` |
-| `send.secret` | nome della credenziale con il token del webhook |
+| `send.url` | webhook di Tornado del cliente (`https://<VM collector>/event/inv-CODICE`); per un agente, l'indirizzo del satellite (`http://<server-mgmt>:5660/report`) |
+| `send.secret` | nome della credenziale con il token del webhook (non serve agli agenti) |
+| `send.to` | `collector` (predefinito) oppure `satellite` per un agente |
+| `send.proxy` | proxy per raggiungere la VM collector (facoltativo) |
+| `satellite.port` | solo sul server di management che riceve dagli agenti: porta del ricevitore (5660) |
 | `defaults.timeout` | secondi dopo cui un check viene fermato (predefinito 120) |
 | `checks[].name` | nome del check, unico; finisce nel rapporto accanto alle macchine che ha trovato |
 | `checks[].script` | percorso dentro `scripts\`; `.py` (Python portabile) o `.ps1` (PowerShell) |
@@ -172,7 +213,7 @@ L'agent unisce i risultati di tutti i check (anche quelli falliti) e manda a Tor
 ```json
 {
   "schema": 1,
-  "agent": { "id": "…guid stabile…", "version": "0.1.0", "host": "SRV-MGMT01" },
+  "agent": { "id": "…guid stabile…", "version": "0.2.0", "host": "SRV-MGMT01" },
   "client": { "code": "ACME01", "name": "ACME S.p.A." },
   "started": "2026-11-27T08:00:00Z", "finished": "2026-11-27T08:00:40Z",
   "machines": [ { "kind": "firewall", "vendor": "Fortinet", "name": "FW-01", "check": "fw01", "...": "..." } ],
@@ -181,7 +222,8 @@ L'agent unisce i risultati di tutti i check (anche quelli falliti) e manda a Tor
                   "error": "Tempo scaduto: il check non ha risposto entro 60 secondi" } ]
 }
 ```
-L'ultimo rapporto resta in `logs\last-report.json`.
+L'ultimo rapporto resta in `logs\last-report.json`. Un rapporto inoltrato dal satellite per conto di un agente ha
+come `agent.host` l'agente e in più `agent.via` (satellite, ora di ricezione, IP di provenienza).
 
 ## Comandi
 
@@ -263,7 +305,8 @@ il percorso assoluto della cartella. pip si usa sempre con `python\python.exe -m
 
 ## Da fare
 
-- gli script dei vendor (primo: Fortinet)
-- installazione come attività pianificata
-- controllo dell'impronta del certificato della VM collector (pinning), per i clienti veri
+- gli script dei vendor (primo: Fortinet; poi ESXi, iLO…)
+- un installatore (`Install-Agent.ps1`) che fa i passi 1-8 di «Installare su un server» con un solo comando
+- controllo dell'impronta del certificato della VM collector nell'agent (pinning), per i clienti veri
 - agenti → satellite: token e HTTPS
+- `-SetupListener` provato solo sul server del laboratorio (non con altre reti o firewall)
