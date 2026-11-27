@@ -1,5 +1,5 @@
 {
-  "client": "ACME01",
+  "client": { "code": "ACME01", "name": "ACME S.p.A." },
   "send": {
     "url": "https://inv-agent.azienda.it/event/inv-ACME01",
     "secret": "tornado",

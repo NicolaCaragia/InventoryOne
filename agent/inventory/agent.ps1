@@ -145,7 +145,8 @@ function Invoke-CheckScript($Cfg, $CheckDef, [int]$DefaultTimeout) {
     $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
     $psi.CreateNoWindow = $true
     # informazioni per lo script, e le credenziali solo nell'ambiente del processo figlio
-    $psi.EnvironmentVariables['INV_CLIENT'] = [string]$Cfg.client
+    $psi.EnvironmentVariables['INV_CLIENT'] = [string]$Cfg.client.code
+    $psi.EnvironmentVariables['INV_CLIENT_NAME'] = [string]$Cfg.client.name
     $psi.EnvironmentVariables['INV_CHECK'] = [string]$CheckDef.name
     $psi.EnvironmentVariables['PYTHONIOENCODING'] = 'utf-8'
     foreach ($k in 'INV_USER', 'INV_PASSWORD', 'INV_TOKEN') { $psi.EnvironmentVariables.Remove($k) }
@@ -186,7 +187,10 @@ function Read-CheckOutput([string]$Stdout) {
 function Read-Config {
     if (-not (Test-Path $ConfigPath)) { throw "Configurazione non trovata: $ConfigPath (parti da config.example.json)" }
     $cfg = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($cfg.client -notmatch '^[A-Za-z0-9]{3,12}$') { throw 'config.json: "client" deve essere il codice cliente di InventoryOne (3-12 lettere o numeri)' }
+    if ($cfg.client -isnot [pscustomobject]) { throw 'config.json: "client" deve essere { "code": "ACME01", "name": "Nome del cliente" }' }
+    if ([string]$cfg.client.code -notmatch '^[A-Za-z0-9]{3,12}$') { throw 'config.json: "client.code" deve essere il codice cliente di InventoryOne (3-12 lettere o numeri)' }
+    $name = ([string]$cfg.client.name).Trim()
+    if (-not $name -or $name.Length -gt 80) { throw 'config.json: "client.name" è obbligatorio (massimo 80 caratteri)' }
     if (-not $cfg.checks) { throw 'config.json: nessun check in "checks"' }
     $names = @{}
     foreach ($c in $cfg.checks) {
@@ -214,8 +218,10 @@ function Send-Report($Cfg, [string]$ReportJson) {
     if (-not $tok) { throw "La credenziale «$($Cfg.send.secret)» deve contenere un token (aggiungila con -AddSecret $($Cfg.send.secret) -Token)" }
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    # day (UTC) serve alla VM collector per archiviare in <CLIENTE>/<giorno>.jsonl
-    $body = [Text.Encoding]::UTF8.GetBytes((@{ day = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd'); report = $ReportJson } | ConvertTo-Json -Compress))
+    # day (UTC): la VM collector archivia in <CLIENTE>/<giorno>.jsonl
+    # client: il codice di config.json; la VM lo confronta con quello del webhook e segnala se non coincidono
+    $body = [Text.Encoding]::UTF8.GetBytes((@{ day = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd'); client = [string]$Cfg.client.code
+                                              report = $ReportJson } | ConvertTo-Json -Compress))
     $params = @{ Uri = '{0}?token={1}' -f $url, [Uri]::EscapeDataString($tok); Method = 'Post'; ContentType = 'application/json; charset=utf-8'
                  Body = $body; UseBasicParsing = $true; TimeoutSec = 60 }
     if ($Cfg.send.proxy) { $params.Proxy = [string]$Cfg.send.proxy }
@@ -305,7 +311,7 @@ try {
             $report = [ordered]@{
                 schema   = 1
                 agent    = [ordered]@{ id = Get-AgentId; version = $AgentVersion; host = $env:COMPUTERNAME }
-                client   = [string]$cfg.client
+                client   = [ordered]@{ code = [string]$cfg.client.code; name = ([string]$cfg.client.name).Trim() }
                 started  = $started.ToUniversalTime().ToString('o')
                 finished = (Get-Date).ToUniversalTime().ToString('o')
                 machines = @($machines)

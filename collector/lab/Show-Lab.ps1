@@ -21,7 +21,7 @@ if (-not (Test-Path $rec)) { Write-Host '  ancora niente' } else {
     foreach ($l in (Get-Content $rec -Encoding UTF8 | Where-Object { $_.Trim() })) {
         $d = $l | ConvertFrom-Json
         $when = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$d.received_ms).LocalDateTime
-        Write-Host ("  {0:yyyy-MM-dd HH:mm:ss}  cliente {1}  agent su {2}" -f $when, $d.client, $d.report.agent.host)
+        Write-Host ("  {0:yyyy-MM-dd HH:mm:ss}  cliente {1} «{2}»  agent su {3}" -f $when, $d.client.code, $d.client.name, $d.report.agent.host)
         foreach ($c in $d.report.checks) { Write-Host ("      check {0,-16} ok={1,-5} {2}" -f $c.name, $c.ok, $c.error) }
         foreach ($m in $d.report.machines) { Write-Host ("      {0} | {1} | {2} | {3} | seriale {4}" -f $m.kind, $m.vendor, $m.name, $m.version, $m.serial) }
     }

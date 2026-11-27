@@ -30,7 +30,7 @@ foreach ($t in '.token-agent', '.token-ingest') {
 if ($LASTEXITCODE -ge 8) { throw "Copia dell'agent non riuscita (robocopy $LASTEXITCODE)" }
 @'
 {
-  "client": "LAB01",
+  "client": { "code": "LAB01", "name": "Laboratorio Srl" },
   "send": { "url": "http://localhost:8080/event/inv-LAB01", "secret": "tornado" },
   "defaults": { "timeout": 60 },
   "checks": [

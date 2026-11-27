@@ -5,7 +5,7 @@ InventoryOne. È l'unica macchina esposta: InventoryOne resta in rete interna.
 
 ```
  Agent (server di management del cliente)
-   │  HTTPS 443, POST /event/inv-<CLIENTE>?token=…   {"day": "2026-11-27", "report": "<JSON>"}
+   │  HTTPS 443, POST /event/inv-<CLIENTE>?token=…   {"day": "2026-11-27", "client": "ACME01", "report": "<JSON>"}
    ▼
 ┌─ VM collector ──────────────────────────────────────────────────────────────────────────────────┐
 │ Caddy :443          certificato self-signed (5 anni); passa solo POST /event/inv-*, il resto 404  │
@@ -54,12 +54,15 @@ cambia il nome pubblico).
 ## Clienti
 
 ```bash
-sudo collector-client add ACME01      # crea webhook e token, stampa cosa scrivere nell'agent
-sudo collector-client renew ACME01    # nuovo token (il vecchio smette subito di funzionare)
-sudo collector-client remove ACME01   # gli invii del cliente vengono rifiutati
-sudo collector-client list
+sudo collector-client add ACME01 "ACME S.p.A."   # crea webhook e token, stampa cosa scrivere nell'agent
+sudo collector-client renew ACME01                # nuovo token (il vecchio smette subito di funzionare)
+sudo collector-client rename ACME01 "ACME SpA"    # cambia il nome, il token resta
+sudo collector-client remove ACME01               # gli invii del cliente vengono rifiutati
+sudo collector-client list                        # codice e nome
 ```
-Il codice cliente sta nel webhook, non lo sceglie l'agent: un agent può inviare solo per il suo cliente.
+Codice e nome del cliente stanno nel webhook, non li sceglie l'agent: un agent può inviare solo per il suo cliente.
+L'agent invia anche il codice del suo `config.json`: se non coincide con il webhook (per esempio un config copiato da
+un altro cliente) il rapporto viene comunque archiviato e il forwarder lo segnala nel log.
 
 ## Dove sta ogni cosa
 

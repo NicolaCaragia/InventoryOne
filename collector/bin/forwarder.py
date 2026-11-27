@@ -18,7 +18,9 @@ COLLECTOR_CONF:
     ARCHIVE_DIR, STATE_FILE, INTERVAL   (predefiniti adatti alla VM, cambiano solo per le prove)
 
 Consegna:  POST <INVENTORYONE_URL>/api/collector/reports   Authorization: Bearer <INGEST_TOKEN>
-           {"client": "ACME01", "received_ms": 1795769537094, "report": { ...rapporto dell'agent... }}
+           {"client": {"code": "ACME01", "name": "ACME S.p.A."}, "received_ms": 1795769537094,
+            "report": { ...rapporto dell'agent... }}
+           Codice e nome del cliente vengono dal webhook; se l'agent si dichiara un altro cliente, lo si segnala nel log.
 Esito:     2xx consegnato · 4xx (tranne 408/429) rifiutato per sempre: la riga va in rejected/ ·
            altro (rete, 5xx, 408, 429) temporaneo: si riprova al giro dopo, senza saltare avanti.
 """
@@ -134,9 +136,16 @@ class Forwarder:
             if line.strip():
                 try:
                     ev = json.loads(line)
-                    body = json.dumps({"client": ev["payload"]["client"], "received_ms": ev.get("created_ms"),
-                                       "report": json.loads(ev["payload"]["report"])}).encode()
-                except (ValueError, KeyError, TypeError) as e:
+                    p = ev["payload"]
+                    report = json.loads(p["report"])
+                    # codice e nome del cliente vengono dal webhook (VM), non dall'agent
+                    body = json.dumps({"client": {"code": p["client"], "name": p.get("client_name", "")},
+                                       "received_ms": ev.get("created_ms"), "report": report}).encode()
+                    declared = str(p.get("agent_client") or (report.get("client") or {}).get("code", ""))
+                    if declared and declared.upper() != str(p["client"]).upper():
+                        log.warning("[%s] l'agent si dichiara cliente %r ma usa il webhook di %s: controlla il suo config.json",
+                                    rel, declared[:20], p["client"])
+                except (ValueError, KeyError, TypeError, AttributeError) as e:
                     log.error("[%s] riga non valida, scartata: %s", rel, e)
                     self.reject(client, line, f"riga non valida: {e}")
                 else:

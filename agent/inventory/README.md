@@ -61,7 +61,7 @@ L'agent non sa niente dei vendor. Per aggiungere un vendor si aggiunge uno scrip
 
 ```json
 {
-  "client": "ACME01",
+  "client": { "code": "ACME01", "name": "ACME S.p.A." },
   "send": { "url": "https://inv-agent.azienda.it/event/inv-ACME01", "secret": "tornado", "proxy": "" },
   "defaults": { "timeout": 120 },
   "checks": [
@@ -73,7 +73,8 @@ L'agent non sa niente dei vendor. Per aggiungere un vendor si aggiunge uno scrip
 
 | Campo | Significato |
 |---|---|
-| `client` | codice cliente di InventoryOne (informativo: quello che conta è il webhook di Tornado) |
+| `client.code` | codice cliente di InventoryOne (3-12 lettere o numeri); deve coincidere con il webhook del cliente sulla VM collector, che altrimenti lo segnala |
+| `client.name` | nome del cliente (massimo 80 caratteri) |
 | `send.url` | webhook di Tornado del cliente; deve essere `https://` |
 | `send.secret` | nome della credenziale con il token del webhook |
 | `defaults.timeout` | secondi dopo cui un check viene fermato (predefinito 120) |
@@ -107,7 +108,7 @@ Ogni script, Python o PowerShell, deve comportarsi così:
 |---|---|
 | **Argomenti** | quelli di `args` (`--host 10.0.0.1 --port 443`) |
 | **Credenziali** | nelle variabili d'ambiente `INV_USER`, `INV_PASSWORD`, `INV_TOKEN` — mai sulla riga di comando |
-| **Altre variabili** | `INV_CLIENT` (codice cliente), `INV_CHECK` (nome del check) |
+| **Altre variabili** | `INV_CLIENT` (codice cliente), `INV_CLIENT_NAME` (nome cliente), `INV_CHECK` (nome del check) |
 | **Risultato** | su stdout un solo JSON: `{"machines": [ ... ]}`; codice di uscita **0** |
 | **Errore** | codice di uscita **diverso da 0**, messaggio su stderr (l'ultima riga finisce nel rapporto) |
 | **Tempo** | se supera il timeout, l'agent lo ferma (con tutti i processi figli) e registra l'errore |
@@ -146,13 +147,14 @@ non si modificano; si scrive un piccolo script che li lancia e converte la loro 
 
 ## Il rapporto
 
-L'agent unisce i risultati di tutti i check (anche quelli falliti) e manda a Tornado `{"report": "<JSON>"}`:
+L'agent unisce i risultati di tutti i check (anche quelli falliti) e manda a Tornado
+`{"day": "AAAA-MM-GG", "client": "<codice>", "report": "<JSON>"}`, dove il rapporto è:
 
 ```json
 {
   "schema": 1,
   "agent": { "id": "…guid stabile…", "version": "0.1.0", "host": "SRV-MGMT01" },
-  "client": "ACME01",
+  "client": { "code": "ACME01", "name": "ACME S.p.A." },
   "started": "2026-11-27T08:00:00Z", "finished": "2026-11-27T08:00:40Z",
   "machines": [ { "kind": "firewall", "vendor": "Fortinet", "name": "FW-01", "check": "fw01", "...": "..." } ],
   "checks":   [ { "name": "fw01", "script": "fortinet/fortigate.py", "ok": true,  "ms": 812, "machines": 2, "error": "" },

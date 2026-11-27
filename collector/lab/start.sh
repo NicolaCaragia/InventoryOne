@@ -22,7 +22,7 @@ INGEST=$(tr -d '\r\n' < $LAB/.token-ingest)
 # il webhook del cliente LAB01, creato con lo stesso comando della VM (in modalità prova)
 tr -d '\r' < "$SRC/bin/collector-client" > $RUN/collector-client
 COLLECTOR_TEST=1 WEBHOOKS=$RUN/collector/webhooks COLLECTOR_CONF=/dev/null \
-  TEMPLATE=<(tr -d '\r' < "$SRC/config/webhook_collector/webhook.json.template") bash $RUN/collector-client add LAB01 >/dev/null
+  TEMPLATE=<(tr -d '\r' < "$SRC/config/webhook_collector/webhook.json.template") bash $RUN/collector-client add LAB01 "Laboratorio Srl" >/dev/null
 sed -i "s/\"token\": \".*\"/\"token\": \"$TOKEN\"/" $RUN/collector/webhooks/inv-LAB01.json
 
 cat > $RUN/collector.conf <<CONF
